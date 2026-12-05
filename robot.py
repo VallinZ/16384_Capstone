@@ -239,7 +239,7 @@ def tip_T(robot):
     ee_T = ee(robot.joint_values)
     y_ee = ee_T[:3, 1]
     T_list = []
-    for _ in range(10):
+    for _ in range(20):
         ends = det.query("red") # Change to whatever color lightstick
         if ends is None or np.shape(ends) != (2, 3):
             continue

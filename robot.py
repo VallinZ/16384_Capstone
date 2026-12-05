@@ -13,6 +13,12 @@ lower_limits = np.array([-2*np.pi, -2.059, -2*np.pi, -0.1919, -2*np.pi, -1.6929,
 upper_limits = np.array([2*np.pi,  2.0944,  2*np.pi,  3.9270,  2*np.pi,  3.1415,  2*np.pi])
 COLOR = "red"
 
+BOTTOM_RIGHT_MM = None
+JOINT7_SWEEP_DURATION_S = 10.0
+JOINT7_SWEEP_CYCLES = 1
+JOINT7_SWEEP_RATE_HZ = 15
+JOINT7_YAW_LIMIT_DEG = 30.0
+
 def transX(x):
     return np.array([[1, 0, 0, x],
                      [0, 1, 0, 0],
@@ -281,6 +287,294 @@ def fit_plane(points):
     d = np.dot(n, c)                       # plane: n . x = d
     return n, d, c, S
 
+def geometric_jacobian_to_frame(thetas, frame_index):
+    thetas = np.asarray(thetas, dtype=float)
+    if thetas.shape != (7,):
+        raise ValueError(f"Expected 7 joint angles, got shape {thetas.shape}.")
+    if not 0 <= frame_index <= 7:
+        raise ValueError(f"Invalid frame index: {frame_index}.")
+
+    joint_origins = np.zeros((frame_index, 3))
+    joint_axes = np.zeros((frame_index, 3))
+    transform = np.eye(4)
+    for joint in range(frame_index):
+        before_joint_rotation = transform @ rotX(link_twist[joint]) @ transX(link_length[joint])
+        joint_origins[joint] = before_joint_rotation[:3, 3]
+        joint_axes[joint] = before_joint_rotation[:3, 2]
+        transform = (
+            before_joint_rotation
+            @ rotZ(thetas[joint])
+            @ transZ(link_offset[joint])
+        )
+
+    target_position = forward_kinematics(thetas)[:3, 3, frame_index]
+    J = np.zeros((6, 7))
+    for joint in range(frame_index):
+        J[:3, joint] = np.cross(
+            joint_axes[joint], target_position - joint_origins[joint]
+        )
+        J[3:, joint] = joint_axes[joint]
+    return J
+
+def rotation_with_z_axis(z_axis):
+    z = np.asarray(z_axis, dtype=float).copy()
+    z_norm = np.linalg.norm(z)
+    if z_norm < 1e-9:
+        raise ValueError("Saber direction must be non-zero.")
+    z /= z_norm
+
+    reference = np.array([0.0, 0.0, 1.0])
+    if abs(np.dot(reference, z)) > 0.95:
+        reference = np.array([0.0, 1.0, 0.0])
+    y = reference - np.dot(reference, z) * z
+    y /= np.linalg.norm(y)
+    x = np.cross(y, z)
+    return np.column_stack((x, y, z))
+
+def detected_saber_ends_mm(robot, color):
+    ends = det.query(color)
+    if ends is None or np.shape(ends) != (2, 3):
+        raise RuntimeError(f"No valid {color} saber detection; motion cancelled.")
+    handle, tip = ordered_ends(robot, np.asarray(ends, dtype=float) * 1000)
+    length = np.linalg.norm(tip - handle)
+    if length < 1e-6:
+        raise RuntimeError("Detected saber endpoints are coincident; motion cancelled.")
+    return np.asarray(handle), np.asarray(tip), length
+
+def move_tip_to_pose(robot, ee_tip_T, desired_tip_T, label):
+    base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
+    goal_pose = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
+    joint_targets = inverse_kinematics(robot.joint_values, goal_pose)
+    predicted_T = ee(joint_targets)
+    position_error = np.linalg.norm(predicted_T[:3, 3] - base_ee_T[:3, 3])
+    orientation_error = np.linalg.norm(
+        Rotation.from_matrix(base_ee_T[:3, :3] @ predicted_T[:3, :3].T).as_rotvec()
+    )
+    if position_error > 10 or orientation_error > np.deg2rad(5):
+        raise RuntimeError(
+            f"{label} target did not converge (position error {position_error:.1f} mm, "
+            f"orientation error {np.rad2deg(orientation_error):.1f} deg); no motion commanded."
+        )
+
+    print(f"{label} tip target (base frame, mm): {desired_tip_T[:3, 3]}")
+    print(f"{label} proposed joints (rad): {joint_targets}")
+    if input(f"Type MOVE to execute {label}, or anything else to stop: ") != "MOVE":
+        raise RuntimeError(f"Stopped before executing {label}.")
+    robot.set_joint_targets(joint_targets)
+    output_robot_curr_status(robot)
+
+def inverse_kinematics_to_frame(initial_thetas, goal_T, frame_index):
+    thetas = np.asarray(initial_thetas, dtype=float).copy()
+    goal_T = np.asarray(goal_T, dtype=float)
+    if goal_T.shape != (4, 4):
+        raise ValueError(f"Invalid frame target shape: expected (4, 4), got {goal_T.shape}.")
+    if not 0 <= frame_index <= 7:
+        raise ValueError(f"Invalid frame index: {frame_index}.")
+
+    for _ in range(5000):
+        current_T = forward_kinematics(thetas)[:, :, frame_index]
+        position_error = goal_T[:3, 3] - current_T[:3, 3]
+        orientation_error = Rotation.from_matrix(
+            goal_T[:3, :3] @ current_T[:3, :3].T
+        ).as_rotvec()
+        if np.linalg.norm(position_error) < 0.1 and np.linalg.norm(orientation_error) < 1e-3:
+            return thetas
+        error = np.concatenate((position_error, orientation_error))
+        J = geometric_jacobian_to_frame(thetas, frame_index)
+        thetas += 0.1 * (np.linalg.pinv(J) @ error)
+        thetas = np.clip(thetas, lower_limits, upper_limits)
+
+    current_T = forward_kinematics(thetas)[:, :, frame_index]
+    position_error = np.linalg.norm(goal_T[:3, 3] - current_T[:3, 3])
+    orientation_error = np.linalg.norm(
+        Rotation.from_matrix(goal_T[:3, :3] @ current_T[:3, :3].T).as_rotvec()
+    )
+    if position_error > 3 or orientation_error > np.deg2rad(1):
+        raise RuntimeError(
+            f"Joint-7 mount target is unreachable (position error {position_error:.1f} mm, "
+            f"orientation error {np.rad2deg(orientation_error):.1f} deg)."
+        )
+    return thetas
+
+def run_joint7_yaw_sweep(robot, duration_s, cycles, rate_hz):
+    if duration_s <= 0 or cycles <= 0 or rate_hz <= 0:
+        raise ValueError("Joint-7 sweep duration, cycles, and rate must be positive.")
+
+    current_joints = np.asarray(robot.joint_values, dtype=float)
+    mount_T = forward_kinematics(current_joints)[:, :, 6]
+    align_to_z, _ = Rotation.align_vectors(
+        [[0.0, 0.0, 1.0]], [mount_T[:3, 2]]
+    )
+    zero_yaw_R = (align_to_z * Rotation.from_matrix(mount_T[:3, :3])).as_matrix()
+    zero_yaw_T = mount_T.copy()
+    zero_yaw_T[:3, :3] = zero_yaw_R
+
+    print("Joint-7 mount position held during sweep (base frame, mm):", mount_T[:3, 3])
+    print(
+        f"Joint 7 will sweep between configured limits "
+        f"{lower_limits[6]:.3f} and {upper_limits[6]:.3f} rad; "
+        f"its axis will yaw +/-{JOINT7_YAW_LIMIT_DEG:.1f} deg in the base XZ plane."
+    )
+    if input("Type SWEEP to align the joint-7 axis and start the timed sweep: ") != "SWEEP":
+        raise RuntimeError("Stopped before the joint-7 sweep.")
+
+    aligned_joints = inverse_kinematics_to_frame(robot.joint_values, zero_yaw_T, 6)
+    robot.set_joint_targets(aligned_joints)
+
+    low, high = lower_limits[6], upper_limits[6]
+    current_fraction = np.clip((aligned_joints[6] - low) / (high - low), 0.0, 1.0)
+    phase = current_fraction if current_fraction <= 0.5 else 2.0 - current_fraction
+    step_count = max(2, int(np.ceil(duration_s * rate_hz)) + 1)
+    interval = duration_s / (step_count - 1)
+    start_time = time.perf_counter()
+
+    for step in range(step_count):
+        elapsed = step * interval
+        cycle_phase = (phase + 2.0 * cycles * elapsed / duration_s) % 2.0
+        fraction = cycle_phase if cycle_phase <= 1.0 else 2.0 - cycle_phase
+        q7 = low + fraction * (high - low)
+        yaw_deg = JOINT7_YAW_LIMIT_DEG * np.sin(2 * np.pi * cycles * elapsed / duration_s)
+        yaw_R = Rotation.from_euler("y", yaw_deg, degrees=True).as_matrix() @ zero_yaw_R
+        target_mount_T = zero_yaw_T.copy()
+        target_mount_T[:3, :3] = yaw_R
+
+        joint_targets = inverse_kinematics_to_frame(robot.joint_values, target_mount_T, 6)
+        joint_targets[6] = q7
+        robot.set_joint_targets(joint_targets)
+        remaining = start_time + (step + 1) * interval - time.perf_counter()
+        if remaining > 0:
+            time.sleep(remaining)
+
+    output_robot_curr_status(robot)
+
+def run_saber_motion_sequence():
+    if BOTTOM_RIGHT_MM is None:
+        raise RuntimeError(
+            "Set BOTTOM_RIGHT_MM to the bottom-right square corner [x, y, z] in base-frame mm first."
+        )
+    bottom_right = np.asarray(BOTTOM_RIGHT_MM, dtype=float)
+    if bottom_right.shape != (3,) or not np.all(np.isfinite(bottom_right)):
+        raise ValueError("BOTTOM_RIGHT_MM must contain three finite base-frame millimetre values.")
+
+    initial_grab()
+    handle, top_right, saber_length = detected_saber_ends_mm(robot, COLOR)
+    side_vector = top_right - bottom_right
+    geometry_tolerance = max(10.0, 0.05 * saber_length)
+    if (
+        side_vector[1] <= 0
+        or abs(side_vector[0]) > geometry_tolerance
+        or abs(side_vector[2]) > geometry_tolerance
+        or abs(np.linalg.norm(side_vector) - saber_length) > geometry_tolerance
+    ):
+        raise RuntimeError(
+            "The detected top-right point and BOTTOM_RIGHT_MM must form the +Y edge "
+            "of length equal to the held saber, within the configured tolerance."
+        )
+
+    side = side_vector[1]
+    print("Detected saber handle (mm):", handle)
+    print("Runtime top-right corner / saber tip (mm):", top_right)
+    print("Configured bottom-right corner (mm):", bottom_right)
+    print("Inferred square side length (mm):", side)
+
+    ee_tip_T = tip_T(robot, COLOR)
+    desired_tip_T = np.eye(4)
+    desired_tip_T[:3, 3] = top_right
+
+    desired_tip_T[:3, :3] = rotation_with_z_axis([0.0, 1.0, 0.0])
+    move_tip_to_pose(robot, ee_tip_T, desired_tip_T, "vertical (+Y)")
+
+    desired_tip_T[:3, :3] = rotation_with_z_axis([1.0, 0.0, 0.0])
+    move_tip_to_pose(robot, ee_tip_T, desired_tip_T, "horizontal (+X)")
+
+    desired_tip_T[:3, :3] = rotation_with_z_axis(side_vector)
+    move_tip_to_pose(robot, ee_tip_T, desired_tip_T, "base at bottom-right corner")
+
+    run_joint7_yaw_sweep(
+        robot,
+        JOINT7_SWEEP_DURATION_S,
+        JOINT7_SWEEP_CYCLES,
+        JOINT7_SWEEP_RATE_HZ,
+    )
+
+def initial_grab():
+    input("Press enter to get started")
+    grab_type = input("Enter 1 for manual or 2 for auto: ")
+    if grab_type == "1":
+        input("Press enter to get started")
+        current_pos = robot.joint_values
+        valid = False
+        while not valid:
+            input("Press enter to move robot close to lightstick (gripper right above handle)")
+            robot.free_drive()
+            input('Enter to stop\n')
+            robot.end_free_drive()
+            output_robot_curr_status(robot)
+            z_offset = input("Enter distance to lightsaber (mm): ")
+            goal_pose = new_pose(robot, 2, -1*int(z_offset))
+            print("Goal: ", goal_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            print("New theta",joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+            temp_check = input("Enter 1 to confirm gripper location or enter 2 to restart: ")
+            if int(temp_check) == 1:
+                valid = True
+            else:
+                print("Returning robot to starting location")
+                robot.set_joint_targets(current_pos)
+                output_robot_curr_status(robot)
+    if grab_type == "2":
+        input("Press enter to move robot close to lightstick")
+        robot.free_drive()
+        input('Enter to stop\n')
+        robot.end_free_drive()
+        output_robot_curr_status(robot)        
+        samples = []
+        for _ in range(10):
+            ends = det.query(COLOR) # Change to whatever color lightstick
+            if ends is None or np.shape(ends) != (2, 3):
+                continue
+            tip_end = closer_end(robot, np.asarray(ends) * 1000)
+            samples.append(tip_end)
+        if not samples:
+            raise RuntimeError("No valid saber detections while approaching the held saber.")
+        avg_tip_end = np.mean(samples, axis=0)
+        print(avg_tip_end)
+        rot = np.array([[1, 0, 0],
+                        [0, -1, 0],
+                        [0, 0, -1]])
+        goal_pose = new_pose_v2(avg_tip_end, rot)
+        print("Goal: ", goal_pose)
+        joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+        print("New theta", joint_updates)
+        input("Press enter to move to lightsaber")
+        robot.set_joint_targets(joint_updates)
+        output_robot_curr_status(robot)
+    input("Press enter for gripper to close")
+    robot.grip(0)
+    z_up = input("Enter the amount in mm to go up")
+    goal_pose = new_pose(robot, 2, int(z_up))
+    print("Goal: ", goal_pose)
+    joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+    print("New theta",joint_updates)
+    robot.set_joint_targets(joint_updates)
+    output_robot_curr_status(robot)
+    ee_tip_T = tip_T(robot)
+    current_tip_pos = curr_tip_pos(robot, ee_tip_T)
+    y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
+    new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
+    desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
+    desired_tip_T[:3, 3] = new_tip_position
+    base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
+    new_ee_pose = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
+    print("Goal: ", new_ee_pose)
+    joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
+    print("New theta",joint_updates)
+    robot.set_joint_targets(joint_updates)
+    output_robot_curr_status(robot)
+
+
 det = LightsaberDetector()
 
 # Uncomment the line below for real robot
@@ -295,164 +589,207 @@ with Robot(visualize=True, open_browser=None) as robot:
     output_robot_curr_status(robot)
     robot.register_visualizer(det)
 
-    part = int(input("Enter what part you want to do: "))
-    if part == 1:
-        input("Press enter to get started")
-        print("Pos1")
-        # 10 cm = 100 mm
-
-        pos1 = np.array([500, 0, 0])
-        rot1 = np.array([[1, 0, 0],
-                        [0, -1, 0],
-                        [0, 0, -1]])
-        goal_pose = new_pose_v2(pos1, rot1)
-        print("Goal: ", goal_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
-        print("New theta", joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-        input("Press enter for the next pose")
-
-        print("Pos2")
-        pos2 = np.array([600, 0, 300])
-        rot2 = np.array([[0, 0, 1],
-                            [0, -1, 0],
-                            [1, 0, 0]])
-        goal_pose = new_pose_v2(pos2, rot2)
-        print("Goal: ",goal_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
-        print("New theta", joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-        input("Press enter for the next pose")
-
-        print("Pos3")
-        pos3 = np.array([400, 200, 250])
-        rot3 = np.array([[0, 1, 0],
-                            [0, 0, 1],
-                            [1, 0, 0]])
-        goal_pose = new_pose_v2(pos3, rot3)
-        print("Goal: ", goal_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
-        print("New theta",joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-
-    if part == 2:
-        input("Press enter to get started")
-        grab_type = input("Enter 1 for manual or 2 for auto: ")
-        if grab_type == "1":
+    ms = int(input("Enter the Milestone: "))
+    if ms == 2:
+        part = int(input("Enter what part you want to do: "))
+        if part == 1:
             input("Press enter to get started")
-            current_pos = robot.joint_values
-            valid = False
-            while not valid:
-                input("Press enter to move robot close to lightstick (gripper right above handle)")
-                robot.free_drive()
-                input('Enter to stop\n')
-                robot.end_free_drive()
-                output_robot_curr_status(robot)
-                z_offset = input("Enter distance to lightsaber (mm): ")
-                goal_pose = new_pose(robot, 2, -1*int(z_offset))
-                print("Goal: ", goal_pose)
-                joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
-                print("New theta",joint_updates)
-                robot.set_joint_targets(joint_updates)
-                output_robot_curr_status(robot)
-                temp_check = input("Enter 1 to confirm gripper location or enter 2 to restart: ")
-                if int(temp_check) == 1:
-                    valid = True
-                else:
-                    print("Returning robot to starting location")
-                    robot.set_joint_targets(current_pos)
-                    output_robot_curr_status(robot)
-        if grab_type == "2":
-            input("Press enter to move robot close to lightstick")
-            robot.free_drive()
-            input('Enter to stop\n')
-            robot.end_free_drive()
-            output_robot_curr_status(robot)        
-            samples = []
-            for _ in range(10):
-                ends = det.query(COLOR) # Change to whatever color lightstick
-                tip_end = closer_end(robot, ends)
-                samples.append(tip_end)
-            avg_tip_end = np.mean(samples, axis=0)*1000
-            print(avg_tip_end)
-            rot = np.array([[1, 0, 0],
+            print("Pos1")
+            # 10 cm = 100 mm
+
+            pos1 = np.array([500, 0, 0])
+            rot1 = np.array([[1, 0, 0],
                             [0, -1, 0],
                             [0, 0, -1]])
-            goal_pose = new_pose_v2(avg_tip_end, rot)
+            goal_pose = new_pose_v2(pos1, rot1)
             print("Goal: ", goal_pose)
             joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
             print("New theta", joint_updates)
-            input("Press enter to move to lightsaber")
             robot.set_joint_targets(joint_updates)
             output_robot_curr_status(robot)
-        input("Press enter for gripper to close")
-        robot.grip(0)
-        z_up = input("Enter the amount in mm to go up")
-        goal_pose = new_pose(robot, 2, int(z_up))
-        print("Goal: ", goal_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
-        print("New theta",joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-        ee_tip_T = tip_T(robot)
-        current_tip_pos = curr_tip_pos(robot, ee_tip_T)
-        y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
-        new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
-        desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
-        desired_tip_T[:3, 3] = new_tip_position  
-        base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
-        new_ee_pose = current_pose(base_ee_T)
-        print("Goal: ", new_ee_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
-        print("New theta",joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-        # Holding up straight
-        input("Press enter to continue to holding the lightsaber upstraight")
-        tip_T_curr = curr_tip_T(robot, ee_tip_T)
-        z_now = tip_T_curr[:3, 2]
-        z_now /= np.linalg.norm(z_now)
-        R_align,_ = Rotation.align_vectors([[0,0,1]], [z_now])
-        R_current = tip_T_curr[:3, :3]
-        desired_rot = R_align.as_matrix() @ R_current
-        desired_tip_T = tip_T_curr.copy()
-        desired_tip_T[:3, :3] = desired_rot
-        base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
-        new_ee_pose = current_pose(base_ee_T)
-        print("Goal: ", new_ee_pose)
-        joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
-        print("New theta",joint_updates)
-        robot.set_joint_targets(joint_updates)
-        output_robot_curr_status(robot)
-    if part == 3:
-        input("Press enter to get started")
-        input("Hold lightsaber in initial position")
-        # tip, then hilt
-        ends=det.query(COLOR)
-        print(ends)
-        input("Sweep lightsaber in one direction to confirm end indices")
-        ends=det.query(COLOR)
-        print(ends)
-        ind_confirm = int(input("Enter 0 if tip is at index 0 and handle at index 1, else enter 1: "))
-        tip_index = 0
-        if ind_confirm == 1:
-            tip_index = 1
-        duration = 2.5  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
-        start_time = time.perf_counter()
-        tip_points = []
-        while (time.perf_counter() - start_time) < duration:
+            input("Press enter for the next pose")
+
+            print("Pos2")
+            pos2 = np.array([600, 0, 300])
+            rot2 = np.array([[0, 0, 1],
+                                [0, -1, 0],
+                                [1, 0, 0]])
+            goal_pose = new_pose_v2(pos2, rot2)
+            print("Goal: ",goal_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            print("New theta", joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+            input("Press enter for the next pose")
+
+            print("Pos3")
+            pos3 = np.array([400, 200, 250])
+            rot3 = np.array([[0, 1, 0],
+                                [0, 0, 1],
+                                [1, 0, 0]])
+            goal_pose = new_pose_v2(pos3, rot3)
+            print("Goal: ", goal_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            print("New theta",joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+
+        if part == 2:
+            input("Press enter to get started")
+            grab_type = input("Enter 1 for manual or 2 for auto: ")
+            if grab_type == "1":
+                input("Press enter to get started")
+                current_pos = robot.joint_values
+                valid = False
+                while not valid:
+                    input("Press enter to move robot close to lightstick (gripper right above handle)")
+                    robot.free_drive()
+                    input('Enter to stop\n')
+                    robot.end_free_drive()
+                    output_robot_curr_status(robot)
+                    z_offset = input("Enter distance to lightsaber (mm): ")
+                    goal_pose = new_pose(robot, 2, -1*int(z_offset))
+                    print("Goal: ", goal_pose)
+                    joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+                    print("New theta",joint_updates)
+                    robot.set_joint_targets(joint_updates)
+                    output_robot_curr_status(robot)
+                    temp_check = input("Enter 1 to confirm gripper location or enter 2 to restart: ")
+                    if int(temp_check) == 1:
+                        valid = True
+                    else:
+                        print("Returning robot to starting location")
+                        robot.set_joint_targets(current_pos)
+                        output_robot_curr_status(robot)
+            if grab_type == "2":
+                input("Press enter to move robot close to lightstick")
+                robot.free_drive()
+                input('Enter to stop\n')
+                robot.end_free_drive()
+                output_robot_curr_status(robot)        
+                samples = []
+                for _ in range(10):
+                    ends = det.query(COLOR) # Change to whatever color lightstick
+                    tip_end = closer_end(robot, ends)
+                    samples.append(tip_end)
+                avg_tip_end = np.mean(samples, axis=0)*1000
+                print(avg_tip_end)
+                rot = np.array([[1, 0, 0],
+                                [0, -1, 0],
+                                [0, 0, -1]])
+                goal_pose = new_pose_v2(avg_tip_end, rot)
+                print("Goal: ", goal_pose)
+                joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+                print("New theta", joint_updates)
+                input("Press enter to move to lightsaber")
+                robot.set_joint_targets(joint_updates)
+                output_robot_curr_status(robot)
+            input("Press enter for gripper to close")
+            robot.grip(0)
+            z_up = input("Enter the amount in mm to go up")
+            goal_pose = new_pose(robot, 2, int(z_up))
+            print("Goal: ", goal_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            print("New theta",joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+            ee_tip_T = tip_T(robot)
+            current_tip_pos = curr_tip_pos(robot, ee_tip_T)
+            y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
+            new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
+            desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
+            desired_tip_T[:3, 3] = new_tip_position
+            base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
+            new_ee_pose = current_pose(base_ee_T)
+            print("Goal: ", new_ee_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
+            print("New theta",joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+            # Holding up straight
+            input("Press enter to continue to holding the lightsaber upstraight")
+            tip_T_curr = curr_tip_T(robot, ee_tip_T)
+            z_now = tip_T_curr[:3, 2]
+            z_now /= np.linalg.norm(z_now)
+            R_align,_ = Rotation.align_vectors([[0,0,1]], [z_now])
+            R_current = tip_T_curr[:3, :3]
+            desired_rot = R_align.as_matrix() @ R_current
+            desired_tip_T = tip_T_curr.copy()
+            desired_tip_T[:3, :3] = desired_rot
+            base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
+            new_ee_pose = current_pose(base_ee_T)
+            print("Goal: ", new_ee_pose)
+            joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
+            print("New theta",joint_updates)
+            robot.set_joint_targets(joint_updates)
+            output_robot_curr_status(robot)
+        if part == 3:
+            input("Press enter to get started")
+            input("Hold lightsaber in initial position")
+            # tip, then hilt
             ends=det.query(COLOR)
-            if ends is None or np.shape(ends) != (2, 3):
-                continue 
-            tip_points.append(ends[tip_index])
-        n, d, c, S = fit_plane(tip_points)         # tip_points is (N, 3)
-        print("normal:", n, "d:", d)
-        print("singular values:", S)
-        plane = (n[0], n[1], n[2], -d)
-        det.draw_plane(plane, center=c)
+            print(ends)
+            input("Sweep lightsaber in one direction to confirm end indices")
+            ends=det.query(COLOR)
+            print(ends)
+            ind_confirm = int(input("Enter 0 if tip is at index 0 and handle at index 1, else enter 1: "))
+            tip_index = 0
+            if ind_confirm == 1:
+                tip_index = 1
+            duration = 2.5  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
+            start_time = time.perf_counter()
+            tip_points = []
+            while (time.perf_counter() - start_time) < duration:
+                ends=det.query(COLOR)
+                if ends is None or np.shape(ends) != (2, 3):
+                    continue
+                tip_points.append(ends[tip_index])
+            n, d, c, S = fit_plane(tip_points)         # tip_points is (N, 3)
+            print("normal:", n, "d:", d)
+            print("singular values:", S)
+            plane = (n[0], n[1], n[2], -d)
+            det.draw_plane(plane, center=c)
+    if ms == 3:
+        part = int(input("Enter what part you want to do: "))
+        if part == 3:
+            initial_grab()
+            if COLOR == "red":
+                TAcolor = "green"
+            else:
+                TAcolor = "red"
+            TAsaber = det.query(TAcolor)
+            if TAsaber is None or np.shape(TAsaber) != (2, 3):
+                print("No TA saber detected")
+            print("TA saber detected at: ", TAsaber)
+            ta_tip = TAsaber[0]*1000
+            ta_handle = TAsaber[1]*1000
+            saber_vector = ta_tip - ta_handle
+            saber_vector /= np.linalg.norm(saber_vector)
+            ee_saber = tip_T(robot)
+            saber_T = curr_tip_T(robot, ee_saber)
+            curr_rot = Rotation.from_matrix(saber_T[:3, :3])
+
+            align,_ = Rotation.aling_vectors(saber_vector[None, :], saber_T[:3, :2][None, :])
+
+            down = np.array([0, -1, 0])
+            normal = np.cross(saber_vector, down)
+            normal /= np.linalg.norm(normal)
+            if normal < 1e-6:
+                normal = np.cross(saber_vector, np.array([1, 0, 0]))
+                normal /= np.linalg.norm(normal)
+            turn = Rotation.from_rotvec(np.pi/2 * saber_vector).as_matrix()
+            target = turn*align*curr_rot
+            desired_tip_T = np.eye(4)
+            desired_tip_T[:3,:3] = target.as_matrix()
+            desired_tip_T[:3,3] = ta_tip
+
+            base_ee_T = tip_to_ee(desired_tip_T)
+            goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
+            joint_updates = inverse_kinematics(robot.joint_values, goal)
+        if part == 4:
+            run_saber_motion_sequence()
+            
+
 
     
 # Convert to a gripper pose: T_base→ee = T_base→tip_desired · inverse(T_ee→tip).

@@ -12,6 +12,7 @@ link_offset = [267, 0, 293, 0, 342.5, 0, 269]
 lower_limits = np.array([-2*np.pi, -2.059, -2*np.pi, -0.1919, -2*np.pi, -1.6929, -2*np.pi])
 upper_limits = np.array([2*np.pi,  2.0944,  2*np.pi,  3.9270,  2*np.pi,  3.1415,  2*np.pi])
 COLOR = "red"
+EE_TIP_T = np.eye(4)
 
 BOTTOM_RIGHT_MM = None
 JOINT7_SWEEP_DURATION = 10.0
@@ -532,6 +533,7 @@ def initial_grab():
     robot.set_joint_targets(joint_updates)
     output_robot_curr_status(robot)
     ee_tip_T = tip_T(robot)
+    EE_TIP_T = ee_tip_T
     current_tip_pos = curr_tip_pos(robot, ee_tip_T)
     y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
     new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
@@ -756,7 +758,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             desired_tip_T[:3,:3] = target
             desired_tip_T[:3,3] = ta_tip
 
-            base_ee_T = tip_to_ee(desired_tip_T)
+            base_ee_T = tip_to_ee(desired_tip_T, )
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
             joint_updates = inverse_kinematics(robot.joint_values, goal)
         if part == 5:

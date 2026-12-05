@@ -813,7 +813,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
-            midpoint = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
+            midpoint = (ta_tip+ta_handle)/2 #turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
             print("midpoint:", midpoint/1000)
             desired_tip_T[:3,3] = midpoint/1000
             # desired_tip_T[:3,3] = ta_tip

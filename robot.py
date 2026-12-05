@@ -3,6 +3,10 @@ from libcapstone import LightsaberDetector
 import time
 import numpy as np
 from scipy.spatial.transform import Rotation
+from scipy.optimize import least_squares
+
+POS_SCALE = 100.0   # mm that count as much as 1 rad of orientation error
+REG = 1e-3          # tiny pull toward the starting joints (keeps 7-DOF solutions smooth)
 
 np.set_printoptions(precision=2, suppress=True)
 
@@ -55,6 +59,52 @@ def forward_kinematics(joint_angles):
         current_transform =  current_transform @ Hi
         frames[:, :, i + 1] = current_transform
     return frames
+
+def inverse_kinematics_ls(initial_thetas, goal_position_or_pose, n_restarts=0, tol_mm=0.5, tol_rad=1e-3):
+    dof = 7
+    q0 = np.asarray(initial_thetas, dtype=float)
+    goal = np.asarray(goal_position_or_pose, dtype=float)
+    if q0.shape != (dof,):
+        raise ValueError(f"Invalid initial_thetas: Expected shape ({dof},), got {q0.shape}.")
+    if goal.shape[0] not in (3, 6):
+        raise ValueError(f"Invalid goal shape: Expected length 3 or 6, got {goal.shape}.")
+
+    goal_pos = goal[:3]
+    R_goal = Rotation.from_rotvec(goal[3:]).as_matrix() if goal.shape[0] == 6 else None
+    eps = 1e-6
+    lo, hi = lower_limits + eps, upper_limits - eps
+    q0 = np.clip(q0, lo, hi)
+
+    def residual(q):
+        T = ee(q)
+        r = [(T[:3, 3] - goal_pos) / POS_SCALE]
+        if R_goal is not None:
+            r.append(Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
+        r.append(REG * (q - q0))
+        return np.concatenate(r)
+
+    def solve(start):
+        return least_squares(residual, start, bounds=(lo, hi), method="trf",
+                             xtol=1e-12, ftol=1e-12, gtol=1e-12, max_nfev=200)
+
+    def errors(q):
+        T = ee(q)
+        pe = np.linalg.norm(T[:3, 3] - goal_pos)
+        oe = 0.0 if R_goal is None else np.linalg.norm(
+            Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
+        return pe, oe
+
+    best = solve(q0).x
+    best_pe, best_oe = errors(best)
+    rng = np.random.default_rng(0)
+    for _ in range(n_restarts):
+        if best_pe < tol_mm and best_oe < tol_rad:
+            break
+        cand = solve(np.clip(q0 + rng.normal(0, 0.5, dof), lo, hi)).x
+        pe, oe = errors(cand)
+        if pe / POS_SCALE + oe < best_pe / POS_SCALE + best_oe:
+            best, best_pe, best_oe = cand, pe, oe
+    return best
 
 def current_pose(thetas):
     EE_transform = forward_kinematics(thetas)[:, :, -1]
@@ -489,7 +539,8 @@ def initial_grab():
             # z_offset = input("Enter distance to lightsaber (mm): ")
             goal_pose = new_pose(robot, 2, -1*int(0))
             print("Goal: ", goal_pose)
-            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            # joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            joint_updates = inverse_kinematics_ls(robot.joint_values, goal_pose)
             print("New theta",joint_updates)
             robot.set_joint_targets(joint_updates)
             output_robot_curr_status(robot)
@@ -531,7 +582,8 @@ def initial_grab():
     # z_up = input("Enter the amount in mm to go up")
     goal_pose = new_pose(robot, 2, int(0))
     print("Goal: ", goal_pose)
-    joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+    joint_updates = inverse_kinematics_ls(robot.joint_values, goal_pose)
+    # joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
     print("New theta",joint_updates)
     robot.set_joint_targets(joint_updates)
     output_robot_curr_status(robot)
@@ -545,7 +597,8 @@ def initial_grab():
     base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
     new_ee_pose = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
     print("Goal: ", new_ee_pose)
-    joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
+    joint_updates = inverse_kinematics_ls(robot.joint_values, new_ee_pose)
+    # joint_updates = inverse_kinematics(robot.joint_values, new_ee_pose)
     print("New theta",joint_updates)
     robot.set_joint_targets(joint_updates)
     output_robot_curr_status(robot)
@@ -582,7 +635,7 @@ with Robot(visualize=True, open_browser=None) as robot:
                             [0, 0, -1]])
             goal_pose = new_pose_v2(pos1, rot1)
             print("Goal: ", goal_pose)
-            joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
+            joint_updates = inverse_kinematics_ls(robot.joint_values, goal_pose)
             print("New theta", joint_updates)
             robot.set_joint_targets(joint_updates)
             output_robot_curr_status(robot)
@@ -741,7 +794,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             #     print("No TA saber detected")
             # print("TA saber detected at: ", TAsaber)
             ta_tip = np.array([0.64, -0.17, 0.3]) #TAsaber[0]*1000
-            ta_handle = np.array([0.54]) #TAsaber[1]*1000
+            ta_handle = np.array([0.54, -0.07, 0.51]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
             ee_saber = tip_T(robot)
@@ -766,7 +819,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
             print("starting IK with goal:", goal)
-            joint_updates = inverse_kinematics(robot.joint_values, goal)
+            joint_updates = inverse_kinematics_ls(robot.joint_values, goal)
             print("joint updates:", joint_updates)
             robot.set_joint_targets(joint_updates)
         if part == 5:

@@ -762,6 +762,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
             print("starting IK with goal:", goal)
             joint_updates = inverse_kinematics(robot.joint_values, goal)
+            print("joint updates:", joint_updates)
+            robot.set_joint_targets(joint_updates)
         if part == 5:
             run_flourish()
             

@@ -9,8 +9,8 @@ np.set_printoptions(precision=2, suppress=True)
 link_length = [0, 0, 0, 52.5, 77.5, 0, 76]
 link_twist = [0, -np.pi/2, np.pi/2, np.pi/2, np.pi/2, np.pi/2, -np.pi/2]
 link_offset = [267, 0, 293, 0, 342.5, 0, 269]
-lower_limits = np.array([-2*np.pi, -2.059, -2*np.pi, -0.1919, -2*np.pi, -1.6929, -2*np.pi])
-upper_limits = np.array([2*np.pi,  2.0944,  2*np.pi,  3.9270,  2*np.pi,  3.1415,  2*np.pi])
+lower_limits = np.array([-2*np.pi, -2.0419, -2*np.pi, -0.1046, -2*np.pi, -1.6929, -2*np.pi])
+upper_limits = np.array([2*np.pi,  2.0245,  2*np.pi,  3.9269,  2*np.pi,  3.1415,  2*np.pi])
 COLOR = "red"
 EE_TIP_T = np.eye(4)
 

@@ -747,7 +747,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             down = np.array([0, -1, 0])
             normal = np.cross(saber_vector, down)
             normal /= np.linalg.norm(normal)
-            if normal < 1e-6:
+            if np.linalg.norm(normal) < 1e-6:
                 normal = np.cross(saber_vector, np.array([1, 0, 0]))
                 normal /= np.linalg.norm(normal)
             turn = Rotation.from_rotvec(np.pi/2 * saber_vector).as_matrix()

@@ -474,10 +474,10 @@ def run_flourish():
     )
 
 def initial_grab():
-    input("Press enter to get started")
-    grab_type = input("Enter 1 for manual or 2 for auto: ")
+    # input("Press enter to get started")
+    grab_type = "1" #input("Enter 1 for manual or 2 for auto: ")
     if grab_type == "1":
-        input("Press enter to get started")
+        # input("Press enter to get started")
         current_pos = robot.joint_values
         valid = False
         while not valid:

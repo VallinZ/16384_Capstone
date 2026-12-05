@@ -819,7 +819,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             midvec = turn @ (ta_tip-ta_handle)/2
             midvec /= np.linalg.norm(midvec)
             print("midvec:", midvec)
-            desired_tip_T[:3,3] = (ta_tip+ta_handle)/2 - midvec/5
+            desired_tip_T[:3,3] = (ta_tip+ta_handle)/2 - midvec
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

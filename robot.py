@@ -239,7 +239,7 @@ def tip_T(robot):
     ee_T = ee(robot.joint_values)
     y_ee = ee_T[:3, 1]
     T_list = []
-    for _ in range(10):
+    for _ in range(20):
         ends = det.query("red") # Change to whatever color lightstick
         if ends is None or np.shape(ends) != (2, 3):
             continue
@@ -556,6 +556,7 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
+    robot.set_joint_targets([0,0,0,0,0,0,0])
     grip = int(input("Enter 1 to open grip or 0 to close grip: "))
     robot.grip(grip)
     # input("Press enter to start free drive")
@@ -759,7 +760,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
-            desired_tip_T[:3,3] = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
+            # desired_tip_T[:3,3] = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
+            desired_tip_T[:3,3] = 0.5 * (ta_tip + ta_handle)
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

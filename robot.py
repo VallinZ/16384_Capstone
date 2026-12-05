@@ -759,7 +759,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
-            desired_tip_T[:3,3] = ta_tip - ta_handle + ta_tip
+            desired_tip_T[:3,3] = ta_tip + (ta_handle - ta_tip)
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

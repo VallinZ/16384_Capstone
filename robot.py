@@ -793,8 +793,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             if TAsaber is None or np.shape(TAsaber) != (2, 3):
                 print("No TA saber detected")
             print("TA saber detected at: ", TAsaber)
-            ta_tip = np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
-            ta_handle = np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
+            ta_tip = TAsaber[0]*1000 #np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
+            ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
             ee_saber = tip_T(robot)

@@ -751,7 +751,7 @@ with Robot(visualize=True, open_browser=None) as robot:
                 normal = np.cross(saber_vector, np.array([1, 0, 0]))
                 normal /= np.linalg.norm(normal)
             turn = Rotation.from_rotvec(np.pi/2 * saber_vector).as_matrix()
-            target = turn.as_matrix() @ align.as_matrix() @ curr_rot.as_matrix()
+            target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
             desired_tip_T[:3,3] = ta_tip

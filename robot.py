@@ -760,6 +760,7 @@ with Robot(visualize=True, open_browser=None) as robot:
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
+            print("starting IK with goal:", goal)
             joint_updates = inverse_kinematics(robot.joint_values, goal)
         if part == 5:
             run_flourish()

@@ -814,8 +814,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
             midpoint = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
-            print("midpoint:", midpoint)
-            desired_tip_T[:3,3] = midpoint
+            print("midpoint:", midpoint/1000)
+            desired_tip_T[:3,3] = midpoint/1000
             # desired_tip_T[:3,3] = ta_tip
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)

@@ -14,9 +14,9 @@ upper_limits = np.array([2*np.pi,  2.0944,  2*np.pi,  3.9270,  2*np.pi,  3.1415,
 COLOR = "red"
 
 BOTTOM_RIGHT_MM = None
-JOINT7_SWEEP_DURATION_S = 10.0
+JOINT7_SWEEP_DURATION = 10.0
 JOINT7_SWEEP_CYCLES = 1
-JOINT7_SWEEP_RATE_HZ = 15
+JOINT7_SWEEP_RATE = 15
 JOINT7_YAW_LIMIT_DEG = 30.0
 
 def transX(x):
@@ -287,37 +287,8 @@ def fit_plane(points):
     d = np.dot(n, c)                       # plane: n . x = d
     return n, d, c, S
 
-def geometric_jacobian_to_frame(thetas, frame_index):
-    thetas = np.asarray(thetas, dtype=float)
-    if thetas.shape != (7,):
-        raise ValueError(f"Expected 7 joint angles, got shape {thetas.shape}.")
-    if not 0 <= frame_index <= 7:
-        raise ValueError(f"Invalid frame index: {frame_index}.")
-
-    joint_origins = np.zeros((frame_index, 3))
-    joint_axes = np.zeros((frame_index, 3))
-    transform = np.eye(4)
-    for joint in range(frame_index):
-        before_joint_rotation = transform @ rotX(link_twist[joint]) @ transX(link_length[joint])
-        joint_origins[joint] = before_joint_rotation[:3, 3]
-        joint_axes[joint] = before_joint_rotation[:3, 2]
-        transform = (
-            before_joint_rotation
-            @ rotZ(thetas[joint])
-            @ transZ(link_offset[joint])
-        )
-
-    target_position = forward_kinematics(thetas)[:3, 3, frame_index]
-    J = np.zeros((6, 7))
-    for joint in range(frame_index):
-        J[:3, joint] = np.cross(
-            joint_axes[joint], target_position - joint_origins[joint]
-        )
-        J[3:, joint] = joint_axes[joint]
-    return J
-
 def rotation_with_z_axis(z_axis):
-    z = np.asarray(z_axis, dtype=float).copy()
+    z = np.asarray(z_axis, dtype=float)
     z_norm = np.linalg.norm(z)
     if z_norm < 1e-9:
         raise ValueError("Saber direction must be non-zero.")
@@ -380,7 +351,7 @@ def inverse_kinematics_to_frame(initial_thetas, goal_T, frame_index):
         if np.linalg.norm(position_error) < 0.1 and np.linalg.norm(orientation_error) < 1e-3:
             return thetas
         error = np.concatenate((position_error, orientation_error))
-        J = geometric_jacobian_to_frame(thetas, frame_index)
+        J = jacobians(thetas)[:, :, frame_index]
         thetas += 0.1 * (np.linalg.pinv(J) @ error)
         thetas = np.clip(thetas, lower_limits, upper_limits)
 
@@ -424,6 +395,10 @@ def run_joint7_yaw_sweep(robot, duration_s, cycles, rate_hz):
     low, high = lower_limits[6], upper_limits[6]
     current_fraction = np.clip((aligned_joints[6] - low) / (high - low), 0.0, 1.0)
     phase = current_fraction if current_fraction <= 0.5 else 2.0 - current_fraction
+    if current_fraction > 0.5:
+        phase = 2.0 - current_fraction
+    else:
+        phase = current_fraction
     step_count = max(2, int(np.ceil(duration_s * rate_hz)) + 1)
     interval = duration_s / (step_count - 1)
     start_time = time.perf_counter()
@@ -447,7 +422,7 @@ def run_joint7_yaw_sweep(robot, duration_s, cycles, rate_hz):
 
     output_robot_curr_status(robot)
 
-def run_saber_motion_sequence():
+def run_flourish():
     if BOTTOM_RIGHT_MM is None:
         raise RuntimeError(
             "Set BOTTOM_RIGHT_MM to the bottom-right square corner [x, y, z] in base-frame mm first."
@@ -492,9 +467,9 @@ def run_saber_motion_sequence():
 
     run_joint7_yaw_sweep(
         robot,
-        JOINT7_SWEEP_DURATION_S,
+        JOINT7_SWEEP_DURATION,
         JOINT7_SWEEP_CYCLES,
-        JOINT7_SWEEP_RATE_HZ,
+        JOINT7_SWEEP_RATE,
     )
 
 def initial_grab():
@@ -532,14 +507,10 @@ def initial_grab():
         output_robot_curr_status(robot)        
         samples = []
         for _ in range(10):
-            ends = det.query(COLOR) # Change to whatever color lightstick
-            if ends is None or np.shape(ends) != (2, 3):
-                continue
-            tip_end = closer_end(robot, np.asarray(ends) * 1000)
+            ends = det.query("red") # Change to whatever color lightstick
+            tip_end = closer_end(robot, ends)
             samples.append(tip_end)
-        if not samples:
-            raise RuntimeError("No valid saber detections while approaching the held saber.")
-        avg_tip_end = np.mean(samples, axis=0)
+        avg_tip_end = np.mean(samples, axis=0)*1000
         print(avg_tip_end)
         rot = np.array([[1, 0, 0],
                         [0, -1, 0],
@@ -565,7 +536,7 @@ def initial_grab():
     y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
     new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
     desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
-    desired_tip_T[:3, 3] = new_tip_position
+    desired_tip_T[:3, 3] = new_tip_position  
     base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
     new_ee_pose = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
     print("Goal: ", new_ee_pose)
@@ -573,7 +544,7 @@ def initial_grab():
     print("New theta",joint_updates)
     robot.set_joint_targets(joint_updates)
     output_robot_curr_status(robot)
-
+    
 
 det = LightsaberDetector()
 
@@ -590,7 +561,9 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.register_visualizer(det)
 
     ms = int(input("Enter the Milestone: "))
+
     if ms == 2:
+
         part = int(input("Enter what part you want to do: "))
         if part == 1:
             input("Press enter to get started")
@@ -698,7 +671,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
             new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
             desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
-            desired_tip_T[:3, 3] = new_tip_position
+            desired_tip_T[:3, 3] = new_tip_position  
             base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)
             new_ee_pose = current_pose(base_ee_T)
             print("Goal: ", new_ee_pose)
@@ -742,7 +715,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             while (time.perf_counter() - start_time) < duration:
                 ends=det.query(COLOR)
                 if ends is None or np.shape(ends) != (2, 3):
-                    continue
+                    continue 
                 tip_points.append(ends[tip_index])
             n, d, c, S = fit_plane(tip_points)         # tip_points is (N, 3)
             print("normal:", n, "d:", d)
@@ -751,7 +724,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             det.draw_plane(plane, center=c)
     if ms == 3:
         part = int(input("Enter what part you want to do: "))
-        if part == 3:
+        if part == 4:
             initial_grab()
             if COLOR == "red":
                 TAcolor = "green"
@@ -769,7 +742,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 
-            align,_ = Rotation.aling_vectors(saber_vector[None, :], saber_T[:3, :2][None, :])
+            align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, :2])
 
             down = np.array([0, -1, 0])
             normal = np.cross(saber_vector, down)
@@ -786,8 +759,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             base_ee_T = tip_to_ee(desired_tip_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
             joint_updates = inverse_kinematics(robot.joint_values, goal)
-        if part == 4:
-            run_saber_motion_sequence()
+        if part == 5:
+            run_flourish()
             
 
 

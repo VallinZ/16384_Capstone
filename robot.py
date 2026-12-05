@@ -789,12 +789,12 @@ with Robot(visualize=True, open_browser=None) as robot:
                 TAcolor = "green"
             else:
                 TAcolor = "red"
-            # TAsaber = det.query(TAcolor)
-            # if TAsaber is None or np.shape(TAsaber) != (2, 3):
-            #     print("No TA saber detected")
-            # print("TA saber detected at: ", TAsaber)
-            ta_tip = np.array([0.64, -0.17, 0.3]) #TAsaber[0]*1000
-            ta_handle = np.array([0.54, -0.07, 0.51]) #TAsaber[1]*1000
+            TAsaber = det.query(TAcolor)
+            if TAsaber is None or np.shape(TAsaber) != (2, 3):
+                print("No TA saber detected")
+            print("TA saber detected at: ", TAsaber)
+            ta_tip =  TAsaber[0]*1000 #np.array([0.64, -0.17, 0.3]) #TAsaber[0]*1000
+            ta_handle = TAsaber[1]*1000 #np.array([0.54, -0.07, 0.51]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
             ee_saber = tip_T(robot)

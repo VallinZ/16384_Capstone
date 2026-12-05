@@ -816,7 +816,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             # midpoint = (ta_tip+ta_handle)/2 #turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
             # print("midpoint:", midpoint/1000)
             # desired_tip_T[:3,3] = midpoint/1000
-            desired_tip_T[:3,3] = ta_tip
+            desired_tip_T[:3,3] = (ta_tip+ta_handle)/2
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

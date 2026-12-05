@@ -556,6 +556,7 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
+    robot.set_joint_targets([0,0,0,0,0,0,0])
     grip = int(input("Enter 1 to open grip or 0 to close grip: "))
     robot.grip(grip)
     # input("Press enter to start free drive")

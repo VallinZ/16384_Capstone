@@ -486,20 +486,20 @@ def initial_grab():
             input('Enter to stop\n')
             robot.end_free_drive()
             output_robot_curr_status(robot)
-            # z_offset = input("Enter distance to lightsaber (mm): ")
-            goal_pose = new_pose(robot, 2, -1*int(0))
+            z_offset = input("Enter distance to lightsaber (mm): ")
+            goal_pose = new_pose(robot, 2, -1*int(z_offset))
             print("Goal: ", goal_pose)
             joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
             print("New theta",joint_updates)
             robot.set_joint_targets(joint_updates)
             output_robot_curr_status(robot)
-            # temp_check = input("Enter 1 to confirm gripper location or enter 2 to restart: ")
-            # if int(temp_check) == 1:
-            #     valid = True
-            # else:
-            #     print("Returning robot to starting location")
-            #     robot.set_joint_targets(current_pos)
-            #     output_robot_curr_status(robot)
+            temp_check = input("Enter 1 to confirm gripper location or enter 2 to restart: ")
+            if int(temp_check) == 1:
+                valid = True
+            else:
+                print("Returning robot to starting location")
+                robot.set_joint_targets(current_pos)
+                output_robot_curr_status(robot)
     if grab_type == "2":
         input("Press enter to move robot close to lightstick")
         robot.free_drive()
@@ -525,8 +525,8 @@ def initial_grab():
         output_robot_curr_status(robot)
     input("Press enter for gripper to close")
     robot.grip(0)
-    # z_up = input("Enter the amount in mm to go up")
-    goal_pose = new_pose(robot, 2, int(200))
+    z_up = input("Enter the amount in mm to go up")
+    goal_pose = new_pose(robot, 2, int(z_up))
     print("Goal: ", goal_pose)
     joint_updates = inverse_kinematics(robot.joint_values, goal_pose)
     print("New theta",joint_updates)
@@ -535,8 +535,8 @@ def initial_grab():
     ee_tip_T = tip_T(robot)
     EE_TIP_T = ee_tip_T
     current_tip_pos = curr_tip_pos(robot, ee_tip_T)
-    # y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
-    new_tip_position = new_tip_pos(current_tip_pos, 1, -200)
+    y_offset = -1*int(input("Enter the amount to go right horizontally (mm): "))
+    new_tip_position = new_tip_pos(current_tip_pos, 1, y_offset)
     desired_tip_T = curr_tip_T(robot, ee_tip_T).copy()
     desired_tip_T[:3, 3] = new_tip_position  
     base_ee_T = tip_to_ee(desired_tip_T, ee_tip_T)

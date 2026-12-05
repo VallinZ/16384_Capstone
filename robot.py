@@ -801,7 +801,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 
-            align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 3])
+            align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 2])
 
             down = np.array([0, -1, 0])
             normal = np.cross(saber_vector, down)
@@ -813,10 +813,10 @@ with Robot(visualize=True, open_browser=None) as robot:
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
-            midpoint = (ta_tip+ta_handle)/2 #turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
-            print("midpoint:", midpoint/1000)
-            desired_tip_T[:3,3] = midpoint/1000
-            # desired_tip_T[:3,3] = ta_tip
+            # midpoint = (ta_tip+ta_handle)/2 #turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
+            # print("midpoint:", midpoint/1000)
+            # desired_tip_T[:3,3] = midpoint/1000
+            desired_tip_T[:3,3] = ta_tip
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

@@ -789,13 +789,9 @@ with Robot(visualize=True, open_browser=None) as robot:
                 TAcolor = "green"
             else:
                 TAcolor = "red"
-            not_detected = True
-            while not_detected:
-                TAsaber = det.query(TAcolor)
-                if TAsaber is None or np.shape(TAsaber) != (2, 3):
-                    print("No TA saber detected")
-                else:
-                    not_detected = False
+            TAsaber = det.query(TAcolor)
+            if TAsaber is None or np.shape(TAsaber) != (2, 3):
+                print("No TA saber detected")
             print("TA saber detected at: ", TAsaber)
             ta_tip = TAsaber[0]*1000 #np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
             ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
@@ -817,8 +813,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target
-            # desired_tip_T[:3,3] = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
-            desired_tip_T[:3,3] = ta_tip
+            desired_tip_T[:3,3] = turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
+            # desired_tip_T[:3,3] = ta_tip
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])

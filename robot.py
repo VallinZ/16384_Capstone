@@ -801,6 +801,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             ee_saber = tip_T(robot, COLOR, 5000)
             print("EE saber transformation matrix:\n", ee_saber)
             saber_T = curr_tip_T(robot, ee_saber)
+            print("Current tip transformation matrix:\n", saber_T)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 
             align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 2])

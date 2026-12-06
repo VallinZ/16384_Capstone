@@ -7,8 +7,8 @@ from scipy.interpolate import CubicHermiteSpline
 from scipy.spatial.transform import Rotation, Slerp
 import matplotlib.pyplot as plt
 
-POS_SCALE = 100.0   # mm that count as much as 1 rad of orientation error
-REG = 1e-3          # tiny pull toward the starting joints (keeps 7-DOF solutions smooth)
+POS_SCALE = 100.0 
+REG = 1e-3 
 
 np.set_printoptions(precision=2, suppress=True)
 
@@ -92,8 +92,7 @@ def inverse_kinematics_ls(initial_thetas, goal_position_or_pose, n_restarts=0, t
     def errors(q):
         T = ee(q)
         pe = np.linalg.norm(T[:3, 3] - goal_pos)
-        oe = 0.0 if R_goal is None else np.linalg.norm(
-            Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
+        oe = 0.0 if R_goal is None else np.linalg.norm(Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
         return pe, oe
 
     best = solve(q0).x
@@ -392,8 +391,8 @@ def parry():
     if TAsaber is None or np.shape(TAsaber) != (2, 3):
         print("No TA saber detected")
     print("TA saber detected at: ", TAsaber)
-    ta_tip = TAsaber[0]*1000 #np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
-    ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
+    ta_tip = TAsaber[0]*1000 
+    ta_handle = TAsaber[1]*1000
     saber_vector = ta_tip - ta_handle
     saber_vector /= np.linalg.norm(saber_vector)
     ee_saber = tip_T(robot, COLOR, -170)
@@ -402,7 +401,7 @@ def parry():
     print("Current tip transformation matrix:\n", saber_T)
     curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 
-    align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 2])
+    # align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 2])
 
     down = np.array([0, -1, 0])
     normal = np.cross(saber_vector, down)
@@ -411,15 +410,20 @@ def parry():
         normal = np.cross(saber_vector, np.array([1, 0, 0]))
         normal /= np.linalg.norm(normal)
     turn = Rotation.from_rotvec(np.pi/2 * normal).as_matrix()
-    target = turn @ align.as_matrix() @ curr_rot.as_matrix()
+    # target = turn @ align.as_matrix() @ curr_rot.as_matrix()
+    z_cur = saber_T[:3, 2]
+    z_goal = turn @ saber_vector       
+    if np.dot(z_goal, z_cur) < 0:
+        z_goal = -z_goal
+    axis = np.cross(z_cur, z_goal)
+    s = np.linalg.norm(axis)
+    if s < 1e-9:
+        R_swing = Rotation.identity()
+    else:
+        R_swing = Rotation.from_rotvec(axis / s * np.arctan2(s, np.dot(z_cur, z_goal)))
+    target = R_swing.as_matrix() @ curr_rot.as_matrix()
     desired_tip_T = np.eye(4)
     desired_tip_T[:3,:3] = target
-    # midpoint = (ta_tip+ta_handle)/2 #turn @ -((ta_tip-ta_handle)/2) + (ta_tip-ta_handle)
-    # print("midpoint:", midpoint/1000)
-    # desired_tip_T[:3,3] = midpoint/1000
-    midvec = turn @ (ta_tip-ta_handle)/2
-    midvec /= np.linalg.norm(midvec)
-    print("midvec:", midvec)
     desired_tip_T[:3,3] = (ta_tip+ta_handle)/2
     print("desired_tip_T:", desired_tip_T)
 
@@ -568,6 +572,40 @@ def stab():
         robot.servo_joints(joint_angles[i])
         time.sleep(0.01)
 
+def slerp_about_tip(ee_tip_T, tip_pos, R_start, R_end, plot_name):
+    rots = Rotation.from_matrix([R_start, R_end])
+    slerp = Slerp([0, 1], rots)
+    ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
+    Rs = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
+
+    cur = robot.joint_values
+    joint_angles, ee_position = [], []
+    for R in Rs:
+        base_to_tip = np.eye(4)
+        base_to_tip[:3, :3] = R
+        base_to_tip[:3, 3] = tip_pos
+        base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
+        ee_position.append(base_to_ee_T[:3, 3])
+        q = inverse_kinematics_ls(cur, new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3]))
+        joint_angles.append(q)
+        cur = q
+    print("IK solved")
+    robot.set_joint_targets(joint_angles[0], wait=True)
+
+    path = np.array(ee_position)
+    velo = np.gradient(path, 0.01, axis=0)
+    t = np.arange(len(path)) * 0.01
+    fig, axes = plt.subplots(2, 1, sharex=True)
+    axes[0].plot(t, path);  axes[0].set_ylabel("Position(mm)")
+    axes[1].plot(t, velo);  axes[1].set_ylabel("Velocity(mm/s)")
+    axes[1].set_xlabel("Time(s)")
+    plt.show(block=False); plt.pause(0.1)
+
+    for q in joint_angles[1:]:
+        robot.servo_joints(q)
+        time.sleep(0.01)
+    plt.savefig(plot_name, dpi=300, bbox_inches="tight")
+
 point1 = [657.48, -244.29, 343.43]
 point2 = [673.1, 167.09, 319.07]
 point3 = [633.95, -172.41, 36.93]
@@ -615,14 +653,14 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.end_free_drive()
     output_robot_curr_status(robot)
     ee_tip_T = tip_T(robot)
-    part = int(input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp\n- 5: Stab\n- 6: Parry\n- 7: Flourish\nParts: "))
-    if part == 2:
+    part = input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp1\n- 4.5: Slerp2\n- 5: Stab\n- 6: Parry\n- 7: Flourish\nParts: ")
+    if part == "2":
         plane, c, n, u = draw_plane()
         input("Press enter to exit")
-    if part == 3:
+    if part == "3":
         plane, c, n, u = draw_plane()
         line("1", c, u)
-    if part == 4:
+    if part == "4":
         plane, c, n, u = draw_plane()
         input("4: Press enter to slerp")
         #Generate points
@@ -638,26 +676,32 @@ with Robot(visualize=True, open_browser=None) as robot:
         azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
         polar_end = polar_start + np.deg2rad(50)
         azimuth_end = azimuth_start + np.deg2rad(50)
-        # #start config
-        # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
-        # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
-        # y_start = np.cross(n, proj_start)
-        # x_start = np.cross(y_start, z_start)
-        #end config
         proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
         z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
-        y_end = np.cross(n, proj_end)
-        x_end = np.cross(y_end, z_end)
-        #orientation as the normal
+
+        # y_end = np.cross(n, proj_end)
+        # x_end = np.cross(y_end, z_end)
+        # #orientation as the normal
+        # orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
+        # orientation_end = np.column_stack((x_end, y_end, z_end))
+        # rots = Rotation.from_matrix([orientation_start, orientation_end])
+
         orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
-        orientation_end = np.column_stack((x_end, y_end, z_end))
+        z_start = orientation_start[:, 2]
+
+        axis = np.cross(z_start, z_end)
+        axis /= np.linalg.norm(axis)
+        angle = np.arccos(np.clip(np.dot(z_start, z_end), -1, 1))
+        orientation_swing = Rotation.from_rotvec(axis * angle)
+
+        orientation_end = orientation_swing.as_matrix() @ orientation_start      # same roll as start, only the blade moves
         rots = Rotation.from_matrix([orientation_start, orientation_end])
+
         #Interpolation
         slerp = Slerp([0,1], rots)
         ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
         interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
 
-        
         cur_joint_angle = robot.joint_values
         joint_angles = []
         ee_position = []
@@ -696,13 +740,25 @@ with Robot(visualize=True, open_browser=None) as robot:
             robot.servo_joints(joint_angles[i])
             time.sleep(0.01)
         plt.savefig("slerp.png", dpi=300, bbox_inches="tight")
-    if part == 5:
+    if part == "4.5":
+        input("Press enter to free drive robot to desire position")
+        robot.free_drive()
+        input('Enter to stop\n')
+        robot.end_free_drive()
+        input("4b: Press enter to roll about saber axis")
+        tip_now = curr_tip_T(robot, ee_tip_T)
+        R_start2 = tip_now[:3, :3]
+        tip_pos2 = tip_now[:3, 3]
+        roll = np.deg2rad(90)
+        R_end2 = R_start2 @ Rotation.from_rotvec([0, 0, roll]).as_matrix()
+        slerp_about_tip(robot, ee_tip_T, tip_pos2, R_start2, R_end2, "slerp_roll.png")
+    if part == "5":
         input("5: Press enter to free drive to desire position and stab")
         stab()
-    if part == 6:
+    if part == "6":
         input("6.: Press enter to free drive to a position for a parry")
         parry()
-    if part == 7:
+    if part == "7":
         input("7: Press enter to run flourish")
         ee_tip_T = tip_T(robot)
         #orientation = np.column_stack((u, np.cross(n, u), n))

@@ -356,7 +356,7 @@ with Robot(visualize=True, open_browser=None) as robot:
     if mode == 1:
         input("Sweep lightsaber in one direction to confirm end indices")
         tip_index = 0
-        duration = 7  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
+        duration = 3  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
         start_time = time.perf_counter()
         tip_points = []
         while (time.perf_counter() - start_time) < duration:
@@ -449,14 +449,7 @@ with Robot(visualize=True, open_browser=None) as robot:
 
     if part == 2:
         #Generate points
-        p1 = c*1000
-        print("The point is ")
-        print(p1)
-
-        polar_start = np.deg2rad(25)
-        polar_end = np.deg2rad(75)
-        azimuth_start = np.deg2rad(25)
-        azimuth_end = np.deg2rad(75)
+        p1 = c * 1000
 
         ee_tip_T = tip_T(robot)
         cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
@@ -560,5 +553,82 @@ with Robot(visualize=True, open_browser=None) as robot:
             time.sleep(0.01)
         #backward
         for i in range(len((joint_angles))-2, -1, -1):
+            robot.servo_joints(joint_angles[i])
+            time.sleep(0.01)
+
+    if part == 4:
+        #Generate points
+        p1 = c*1000
+        print("The point is ")
+        print(p1)
+
+        ee_tip_T = tip_T(robot)
+        cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
+        if np.dot(cur_z, n) < 0:
+            n = -n
+
+        ramp_1 = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
+        interpolated_points = ramp_1(np.linspace(0, 1, 301))
+
+        v = np.cross(n, u)
+        polar_start = np.arccos(np.clip(np.dot(cur_z, n), -1.0, 1.0))
+        azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
+        polar_end = polar_start + np.deg2rad(50)
+        azimuth_end = azimuth_start + np.deg2rad(50)
+        # #start config
+        # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
+        # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
+        # y_start = np.cross(n, proj_start)
+        # x_start = np.cross(y_start, z_start)
+        #end config
+        proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
+        z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
+        y_end = np.cross(n, proj_end)
+        x_end = np.cross(y_end, z_end)
+        #orientation as the normal
+        orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
+        orientation_end = np.column_stack((x_end, y_end, z_end))
+        rots = Rotation.from_matrix([orientation_start, orientation_end])
+        #Interpolation
+        slerp = Slerp([0,1], rots)
+        ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
+        interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
+
+        
+        cur_joint_angle = robot.joint_values
+        joint_angles = []
+        ee_position = []
+        for i in range(len(interpolated_orientations)):
+            base_to_tip = np.eye(4)
+            base_to_tip[:3, :3] = interpolated_orientations[i]
+            base_to_tip[:3, 3] = interpolated_points[i]
+            base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
+            ee_position.append(base_to_ee_T[:3, 3])
+            ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
+            joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
+            joint_angles.append(joint_angle)
+            
+            cur_joint_angle = joint_angle
+        print("IK solved\n")
+        print("Going to the start pose\n")
+        robot.set_joint_targets(joint_angles[0], wait = True)
+
+        #plot
+        dt = 0.01
+        path = np.array(ee_position)
+        velo = np.gradient(path, dt, axis = 0)
+        command_time = np.arange(len(path)) * dt
+
+        fig, axes = plt.subplots(2, 1, sharex=True)
+        axes[0].plot(command_time, path)
+        axes[0].set_ylabel("Position(mm)")
+        axes[1].plot(command_time, velo)
+        axes[1].set_ylabel("Velocity(mm/s)")
+        axes[1].set_xlabel("Time(s)")
+        plt.show(block=False)
+        plt.pause(0.1)
+
+        #forward
+        for i in range(1, len(joint_angles)):
             robot.servo_joints(joint_angles[i])
             time.sleep(0.01)

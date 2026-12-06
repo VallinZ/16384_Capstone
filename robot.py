@@ -614,29 +614,15 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
-    fk = ee(robot.joint_values)
-    pose = matrix_to_pose(fk)
-    print(pose)
-    # grip = int(input("Enter 1 to open grip or 0 to close grip: "))
-    # robot.grip(grip)
-    # robot.set_joint_targets([0,0,0,0,0,0,0])
-    # input("Press enter to start free drive")
-    # robot.free_drive()
-    # input('Enter to stop\n')
-    # robot.end_free_drive()
-    # output_robot_curr_status(robot)
-    robot.register_visualizer(det)
-
-    robot.free_drive()
     grip = int(input("Enter 1 to open grip or 0 to close grip: "))
     robot.grip(grip)
-    while True:
-        p = int(input("press 1 to print"))
-        if p == 1:
-            fk = ee(robot.joint_values)
-            pose = matrix_to_pose(fk)
-            print(pose)
-
+    robot.set_joint_targets([0,0,0,0,0,0,0])
+    input("Press enter to start free drive")
+    robot.free_drive()
+    input('Enter to stop\n')
+    robot.end_free_drive()
+    output_robot_curr_status(robot)
+    robot.register_visualizer(det)
     ms = int(input("Enter the Milestone: "))
 
     if ms == 2:

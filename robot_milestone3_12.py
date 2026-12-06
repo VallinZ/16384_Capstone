@@ -305,19 +305,9 @@ with Robot(visualize=True, open_browser=None) as robot:
     mode = int(input("Enter which plane you wanna use: "))
     # sweep a plane
     if mode == 1:
-        input("Press enter to get started")
-        input("Hold lightsaber in initial position")
-        # tip, then hilt
-        ends=det.query(COLOR)
-        print(ends)
         input("Sweep lightsaber in one direction to confirm end indices")
-        ends=det.query("green")
-        print(ends)
-        ind_confirm = int(input("Enter 0 if tip is at index 0 and handle at index 1, else enter 1: "))
         tip_index = 0
-        if ind_confirm == 1:
-            tip_index = 1
-        duration = 2.5  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
+        duration = 7  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
         start_time = time.perf_counter()
         tip_points = []
         while (time.perf_counter() - start_time) < duration:
@@ -357,6 +347,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         cur_joint_angle = robot.joint_values
         joint_angles = []
         ee_position = []
+        print("IK start")
         for i in range(len(interpolated_points)):
             base_to_tip = np.eye(4)
             base_to_tip[:3, :3] = orientation

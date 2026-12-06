@@ -819,7 +819,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             midvec = turn @ (ta_tip-ta_handle)/2
             midvec /= np.linalg.norm(midvec)
             print("midvec:", midvec)
-            desired_tip_T[:3,3] = (ta_tip+ta_handle)/2 - 200*midvec
+            desired_tip_T[:3,3] = (ta_tip+ta_handle)/2 + 300*midvec
             print("desired_tip_T:", desired_tip_T)
 
             base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)

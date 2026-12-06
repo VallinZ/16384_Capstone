@@ -321,7 +321,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         start_time = time.perf_counter()
         tip_points = []
         while (time.perf_counter() - start_time) < duration:
-            ends=det.query(COLOR)
+            ends=det.query("green")
             if ends is None or np.shape(ends) != (2, 3):
                 continue 
             tip_points.append(ends[tip_index])

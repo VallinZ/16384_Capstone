@@ -443,10 +443,10 @@ def draw_plane():
     input('Enter to stop\n')
     robot.end_free_drive()
     duration = 5
-    start_time = time.perf_counter()
     tip_points = []
     input("Press enter to sweep")
     tip_index = 0
+    start_time = time.perf_counter()
     while (time.perf_counter() - start_time) < duration:
         ends=det.query(COLOR)
         if ends is None or np.shape(ends) != (2, 3):

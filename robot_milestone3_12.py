@@ -413,6 +413,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         print("IK solved\n")
         print("Going to the start pose\n")
         robot.set_joint_targets(joint_angles[0], wait = True)
+        print("Start Pose reached")
 
         #plot
         dt = 0.01

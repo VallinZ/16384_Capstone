@@ -798,7 +798,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
-            ee_saber = tip_T(robot, COLOR, 5000)
+            ee_saber = tip_T(robot, COLOR)
             print("EE saber transformation matrix:\n", ee_saber)
             saber_T = curr_tip_T(robot, ee_saber)
             print("Current tip transformation matrix:\n", saber_T)
@@ -825,7 +825,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             desired_tip_T[:3,3] = (ta_tip+ta_handle)/2
             print("desired_tip_T:", desired_tip_T)
 
-            base_ee_T = tip_to_ee(desired_tip_T, EE_TIP_T)
+            base_ee_T = tip_to_ee(desired_tip_T, ee_saber)
             goal = new_pose_v2(base_ee_T[:3, 3], base_ee_T[:3, :3])
             print("starting IK with goal:", goal)
             joint_updates = inverse_kinematics_ls(robot.joint_values, goal)

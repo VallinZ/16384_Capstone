@@ -558,9 +558,10 @@ with Robot(visualize=True, open_browser=None) as robot:
 
     if part == 4:
         #Generate points
-        p1 = c*1000
-        print("The point is ")
+        p1, p2 = generate_two_points(c, u)
+        print("The generated points are")
         print(p1)
+        print(p2) 
 
         ee_tip_T = tip_T(robot)
         cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]

@@ -447,12 +447,15 @@ def draw_plane_and_line(trial):
     print("The generated points are")
     print(p1)
     print(p2) 
+
     ee_tip_T = tip_T(robot)
     #orientation as the normal
-    orientation = np.column_stack((u, np.cross(n, u), n))
+    #orientation = np.column_stack((u, np.cross(n, u), n))
+    orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
     #Interpolation
     ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
     interpolated_points = ramp(np.linspace(0, 1, 301))
+
     cur_joint_angle = robot.joint_values
     joint_angles = []
     ee_position = []
@@ -472,6 +475,7 @@ def draw_plane_and_line(trial):
     print("Going to the start pose\n")
     robot.set_joint_targets(joint_angles[0], wait = True)
     print("Start Pose reached")
+
     #plot
     dt = 0.01
     backpath = list(ee_position)
@@ -479,6 +483,7 @@ def draw_plane_and_line(trial):
     path = np.concatenate([ee_position, backpath[1:]])
     velo = np.gradient(path, dt, axis = 0)
     command_time = np.arange(len(path)) * dt
+
     fig, axes = plt.subplots(2, 1, sharex=True)
     axes[0].plot(command_time, path)
     axes[0].set_ylabel("Position(mm)")
@@ -487,6 +492,8 @@ def draw_plane_and_line(trial):
     axes[1].set_xlabel("Time(s)")
     plt.show(block=False)
     plt.pause(0.1)
+
+
     print("Motion starts\n")
     #forward
     for i in range(1, len(joint_angles)):
@@ -514,7 +521,7 @@ def stab():
     
     #Interpolation
     ramp = CubicHermiteSpline([0, 1], [init_tip_pos, end_tip_pos], [[0,0,0], [0,0,0]])
-    interpolated_points = ramp(np.linspace(0, 1, 201))
+    interpolated_points = ramp(np.linspace(0, 1, 301))
 
     cur_joint_angle = robot.joint_values
     joint_angles = []
@@ -524,7 +531,7 @@ def stab():
         base_to_tip[:3, 3] = interpolated_points[i]
         base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
         ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
-        joint_angle = inverse_kinematics(cur_joint_angle, ee_pose)
+        joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
         joint_angles.append(joint_angle)
         cur_joint_angle = joint_angle
     print("IK solved\n")
@@ -597,22 +604,24 @@ with Robot(visualize=True, open_browser=None) as robot:
     plane, c, n, u = draw_plane_and_line("2")
     input("4: Press enter to slerp")
     #Generate points
-    p1 = c*1000
-    print("The point is ")
-    print(p1)
-    polar_start = np.deg2rad(25)
-    polar_end = np.deg2rad(75)
-    azimuth_start = np.deg2rad(25)
-    azimuth_end = np.deg2rad(75)
+    p1 = c * 1000
+
     ee_tip_T = tip_T(robot)
     cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
     if np.dot(cur_z, n) < 0:
         n = -n
+    
     v = np.cross(n, u)
     polar_start = np.arccos(np.clip(np.dot(cur_z, n), -1.0, 1.0))
     azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
     polar_end = polar_start + np.deg2rad(50)
     azimuth_end = azimuth_start + np.deg2rad(50)
+    # #start config
+    # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
+    # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
+    # y_start = np.cross(n, proj_start)
+    # x_start = np.cross(y_start, z_start)
+    #end config
     proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
     z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
     y_end = np.cross(n, proj_end)
@@ -625,6 +634,8 @@ with Robot(visualize=True, open_browser=None) as robot:
     slerp = Slerp([0,1], rots)
     ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
     interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
+
+    
     cur_joint_angle = robot.joint_values
     joint_angles = []
     ee_position = []

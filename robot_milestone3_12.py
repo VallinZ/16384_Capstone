@@ -480,7 +480,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         #Interpolation
         slerp = Slerp([0,1], rots)
         ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
-        interpolated_orientations = slerp(ramp(np.linspace(0, 1, 101))).as_matrix()
+        interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
 
         
         cur_joint_angle = robot.joint_values
@@ -493,7 +493,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
             ee_position.append(base_to_ee_T[:3, 3])
             ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
-            joint_angle = inverse_kinematics(cur_joint_angle, ee_pose)
+            joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
             joint_angles.append(joint_angle)
             
             cur_joint_angle = joint_angle

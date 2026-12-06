@@ -444,6 +444,7 @@ def draw_plane():
     start_time = time.perf_counter()
     tip_points = []
     input("Press enter to sweep")
+    tip_index = 0
     while (time.perf_counter() - start_time) < duration:
         ends=det.query(COLOR)
         if ends is None or np.shape(ends) != (2, 3):

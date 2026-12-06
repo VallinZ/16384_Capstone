@@ -295,10 +295,10 @@ det = LightsaberDetector()
 with Robot(visualize=True, open_browser=None) as robot:
     grip = int(input("Enter 1 to open grip or 0 to close grip: "))
     robot.grip(grip)
-    # input("Press enter to start free drive")
-    # robot.free_drive()
-    # input('Enter to stop\n')
-    # robot.end_free_drive()
+    input("Press enter to start free drive")
+    robot.free_drive()
+    input('Enter to stop\n')
+    robot.end_free_drive()
     output_robot_curr_status(robot)
     robot.register_visualizer(det)
 
@@ -345,13 +345,15 @@ with Robot(visualize=True, open_browser=None) as robot:
         print("The generated points are")
         print(p1)
         print(p2) 
+
+        ee_tip_T = tip_T(robot)
         #orientation as the normal
         orientation = np.column_stack((u, np.cross(n, u), n))
+        #orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
         #Interpolation
         ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
         interpolated_points = ramp(np.linspace(0, 1, 101))
 
-        ee_tip_T = tip_T(robot)
         cur_joint_angle = robot.joint_values
         joint_angles = []
         ee_position = []
@@ -410,6 +412,12 @@ with Robot(visualize=True, open_browser=None) as robot:
         polar_end = np.deg2rad(75)
         azimuth_start = np.deg2rad(25)
         azimuth_end = np.deg2rad(75)
+
+        ee_tip_T = tip_T(robot)
+        cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
+        if np.dot(cur_z, n) < 0:
+            n = -n
+        
         v = np.cross(n, u)
         #start config
         proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
@@ -430,7 +438,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
         interpolated_orientations = slerp(ramp(np.linspace(0, 1, 101))).as_matrix()
 
-        ee_tip_T = tip_T(robot)
+        
         cur_joint_angle = robot.joint_values
         joint_angles = []
         ee_position = []

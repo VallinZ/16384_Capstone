@@ -364,6 +364,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             if ends is None or np.shape(ends) != (2, 3):
                 continue 
             tip_points.append(ends[tip_index])
+            time.sleep(0.005)
         n, d, c, S, u = fit_plane(tip_points)         # tip_points is (N, 3)
         det.draw_plane((n[0], n[1], n[2], -d), center=c)
         print(c, n, u, d)

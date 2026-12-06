@@ -357,33 +357,33 @@ with Robot(visualize=True, open_browser=None) as robot:
     output_robot_curr_status(robot)
     robot.register_visualizer(det)
 
-    mode = int(input("Enter which plane you wanna use: "))
-    # sweep a plane
-    if mode == 1:
-        input("Sweep lightsaber in one direction to confirm end indices")
-        tip_index = 0
-        duration = 3  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
-        start_time = time.perf_counter()
-        tip_points = []
-        while (time.perf_counter() - start_time) < duration:
-            ends=det.query("green")
-            if ends is None or np.shape(ends) != (2, 3):
-                continue 
-            tip_points.append(ends[tip_index])
-            time.sleep(0.005)
-        n, d, c, S, u = fit_plane(tip_points)         # tip_points is (N, 3)
-        det.draw_plane((n[0], n[1], n[2], -d), center=c)
-        print(c, n, u, d)
-        input()
+    # mode = int(input("Enter which plane you wanna use: "))
+    # # sweep a plane
+    # if mode == 1:
+    #     input("Sweep lightsaber in one direction to confirm end indices")
+    #     tip_index = 0
+    #     duration = 3  # Choose any duration in the 2-3 second range, e.g., 2.0 to 3.0
+    #     start_time = time.perf_counter()
+    #     tip_points = []
+    #     while (time.perf_counter() - start_time) < duration:
+    #         ends=det.query("green")
+    #         if ends is None or np.shape(ends) != (2, 3):
+    #             continue 
+    #         tip_points.append(ends[tip_index])
+    #         time.sleep(0.005)
+    #     n, d, c, S, u = fit_plane(tip_points)         # tip_points is (N, 3)
+    #     det.draw_plane((n[0], n[1], n[2], -d), center=c)
+    #     print(c, n, u, d)
+    #     input()
 
-    #plane from milestone 2
-    if mode == 2:
-        c = np.array([0.71, -0.16, 0.2])
-        n = np.array([-0.74, 0.67, 0.05])
-        u = np.array([0.672, 0.738, 0.055])
-        n = n / np.linalg.norm(n)
-        u = u - np.dot(n, u) * n
-        u = u / u.linalg.norm(u)
+    # #plane from milestone 2
+    # if mode == 2:
+    #     c = np.array([0.71, -0.16, 0.2])
+    #     n = np.array([-0.74, 0.67, 0.05])
+    #     u = np.array([0.672, 0.738, 0.055])
+    #     n = n / np.linalg.norm(n)
+    #     u = u - np.dot(n, u) * n
+    #     u = u / u.linalg.norm(u)
 
     part = int(input("Enter what part you want to do: "))
     if part == 1:

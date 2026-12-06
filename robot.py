@@ -255,6 +255,10 @@ def new_pose_v2(pos, rot):
     rotvec = Rotation.from_matrix(rot).as_rotvec()
     return np.concatenate([pos, rotvec])
 
+def matrix_to_pose(T):
+    T = np.asarray(T, dtype=float)
+    return new_pose_v2(T[:3, 3], T[:3, :3])
+
 def closer_end(robot, ends):
     robot_pos = ee(robot.joint_values)[:3, -1]
     distance0 = np.linalg.norm(robot_pos - ends[0])
@@ -610,9 +614,9 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
-    robot.set_joint_targets([0,0,0,0,0,0,0])
     grip = int(input("Enter 1 to open grip or 0 to close grip: "))
     robot.grip(grip)
+    robot.set_joint_targets([0,0,0,0,0,0,0])
     # input("Press enter to start free drive")
     # robot.free_drive()
     # input('Enter to stop\n')
@@ -627,7 +631,8 @@ with Robot(visualize=True, open_browser=None) as robot:
         p = int(input("press 1 to print"))
         if p == 1:
             fk = ee(robot.joint_values)
-            print(fk)
+            pose = matrix_to_pose(fk)
+            print(pose)
 
     ms = int(input("Enter the Milestone: "))
 

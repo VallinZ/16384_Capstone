@@ -285,12 +285,12 @@ def ordered_ends(robot, ends):
     else:
         return [ends[1], ends[0]]
 
-def tip_T(robot):
+def tip_T(robot, color="red", axis_offset_mm=0.0):
     ee_T = ee(robot.joint_values)
     y_ee = ee_T[:3, 1]
     T_list = []
     for _ in range(20):
-        ends = det.query("red") # Change to whatever color lightstick
+        ends = det.query(color)
         if ends is None or np.shape(ends) != (2, 3):
             continue
         ends = np.asarray(ends) * 1000
@@ -311,7 +311,7 @@ def tip_T(robot):
     avg_T = np.eye(4)
     avg_T[:3, :3] = Rotation.from_matrix(T_stack[:, :3, :3]).mean().as_matrix()
     avg_T[:3, 3] = T_stack[:, :3, 3].mean(axis=0)
-    return avg_T
+    return avg_T @ transZ(axis_offset_mm)
 
 # Convert to a gripper pose: T_base→ee = T_base→tip_desired · inverse(T_ee→tip).
 def tip_to_ee(desired_tip_T, ee_tip_T):
@@ -793,11 +793,15 @@ with Robot(visualize=True, open_browser=None) as robot:
             if TAsaber is None or np.shape(TAsaber) != (2, 3):
                 print("No TA saber detected")
             print("TA saber detected at: ", TAsaber)
+            our_saber = det.query(COLOR)
+            if our_saber is None or np.shape(our_saber) != (2, 3):
+                print("No our saber detected")
+            print("Our saber detected at: ", our_saber)
             ta_tip = TAsaber[0]*1000 #np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
             ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
-            ee_saber = tip_T(robot)
+            ee_saber = tip_T(robot, COLOR)
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 

@@ -463,18 +463,22 @@ with Robot(visualize=True, open_browser=None) as robot:
             n = -n
         
         v = np.cross(n, u)
-        #start config
-        proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
-        z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
-        y_start = np.cross(n, proj_start)
-        x_start = np.cross(y_start, z_start)
+        polar_start = np.arccos(np.clip(np.dot(cur_z, n), -1.0, 1.0))
+        azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
+        polar_end = polar_start + np.deg2rad(50)
+        azimuth_end = azimuth_start + np.deg2rad(50)
+        # #start config
+        # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
+        # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
+        # y_start = np.cross(n, proj_start)
+        # x_start = np.cross(y_start, z_start)
         #end config
         proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
         z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
         y_end = np.cross(n, proj_end)
         x_end = np.cross(y_end, z_end)
         #orientation as the normal
-        orientation_start = np.column_stack((x_start, y_start, z_start))
+        orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
         orientation_end = np.column_stack((x_end, y_end, z_end))
         rots = Rotation.from_matrix([orientation_start, orientation_end])
         #Interpolation

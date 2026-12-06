@@ -311,7 +311,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         ends=det.query(COLOR)
         print(ends)
         input("Sweep lightsaber in one direction to confirm end indices")
-        ends=det.query(COLOR)
+        ends=det.query("green")
         print(ends)
         ind_confirm = int(input("Enter 0 if tip is at index 0 and handle at index 1, else enter 1: "))
         tip_index = 0

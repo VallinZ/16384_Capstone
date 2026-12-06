@@ -448,7 +448,7 @@ with Robot(visualize=True, open_browser=None) as robot:
 
     if part == 2:
         #Generate points
-        p1, _ = generate_two_points(c, u)
+        p1 = c*1000
         print("The point is ")
         print(p1)
 

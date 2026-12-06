@@ -615,6 +615,8 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
+    fk = ee(robot.joint_values)
+    print(fk)
     robot.free_drive()
     while True:
         p = int(input("press 1 to print"))

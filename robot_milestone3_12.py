@@ -585,7 +585,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             for i in range(len(interpolated_points)):
                 base_to_ee_T = np.eye(4)
                 base_to_ee_T[:3, :3] = orientation
-                base_to_ee_T[:3, 3] = interpolated_points[j][i]
+                base_to_ee_T[:3, 3] = interpolated_points_segments[j][i]
                 ee_position.append(base_to_ee_T[:3, 3])
                 ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
                 joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)

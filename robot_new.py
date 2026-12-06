@@ -615,6 +615,13 @@ det = LightsaberDetector()
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
+    robot.free_drive()
+    while True:
+        p = input("press 1 to print")
+        if p == 1:
+            fk = ee(robot.joint_values)
+            print(fk)
+
     input("1.1: Enter to go to home")
     robot.set_joint_targets([0,0,0,0,0,0,0])
     robot.grip(1)

@@ -604,26 +604,30 @@ def slerp_about_tip(ee_tip_T, tip_pos, R_start, R_end, plot_name):
         time.sleep(0.01)
     plt.savefig(plot_name, dpi=300, bbox_inches="tight")
 
+def rot_local(R, rotvec):
+    # rotate about the gripper's own axes
+    return R @ Rotation.from_rotvec(rotvec).as_matrix()
+
 point1 = [657.48, -244.29, 343.43]
 point2 = [673.1, 167.09, 319.07]
 point3 = [633.95, -172.41, 36.93]
 point4 = [614.35, -18.27, 609.92]
 point5 = [689.83, 142.54, 54.82]
+point6 = [575.33, -47.23, 238.01]
 
 det = LightsaberDetector()
 
 # Uncomment the line below for real robot
 # with Robot() as robot:
 with Robot(visualize=True, open_browser=None) as robot:
-    fk = ee(robot.joint_values)
-    print(fk)
-    robot.free_drive()
-    while True:
-        p = int(input("press 1 to print"))
-        if p == 1:
-            fk = ee(robot.joint_values)
-            print(fk)
-
+    # fk = ee(robot.joint_values)
+    # print(fk)
+    # robot.free_drive()
+    # while True:
+    #     p = int(input("press 1 to print"))
+    #     if p == 1:
+    #         fk = ee(robot.joint_values)
+    #         print(fk)
     input("1.1: Enter to go to home")
     robot.set_joint_targets([0,0,0,0,0,0,0])
     robot.grip(1)
@@ -796,6 +800,22 @@ with Robot(visualize=True, open_browser=None) as robot:
                 joint_angles.append(joint_angle)
                 cur_joint_angle = joint_angle
                 print(i)
+        R0 = orientation
+        R1 = R0 @ Rotation.from_rotvec([np.deg2rad(-50), 0, np.deg2rad(60)]).as_matrix()
+
+        s_vals = np.linspace(0, 1, 301)
+        P = CubicHermiteSpline([0, 1], [point1, point2], [[0, 0, 0], [0, 0, 0]])(s_vals)
+        slerp = Slerp([0, 1], Rotation.from_matrix([R0, R1]))
+        Rs = slerp(s_vals).as_matrix()
+
+        for i in range(len(s_vals)):
+            T = np.eye(4)
+            T[:3, :3] = Rs[i]
+            T[:3, 3] = P[i]
+            ee_position.append(P[i])
+            q = inverse_kinematics_ls(cur_joint_angle, new_pose_v2(T[:3, 3], T[:3, :3]))
+            joint_angles.append(q)
+            cur_joint_angle = q
         print("IK solved\n")
         print("Going to the start pose\n")
         robot.set_joint_targets(joint_angles[0], wait = True)
@@ -806,4 +826,3 @@ with Robot(visualize=True, open_browser=None) as robot:
         for i in range(1, len(joint_angles)):
             robot.servo_joints(joint_angles[i])
             time.sleep(0.01)
-        

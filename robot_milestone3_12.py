@@ -366,6 +366,8 @@ with Robot(visualize=True, open_browser=None) as robot:
             tip_points.append(ends[tip_index])
         n, d, c, S, u = fit_plane(tip_points)         # tip_points is (N, 3)
         det.draw_plane((n[0], n[1], n[2], -d), center=c)
+        print(c, n, u, d)
+        input()
 
     #plane from milestone 2
     if mode == 2:
@@ -391,7 +393,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         #orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
         #Interpolation
         ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
-        interpolated_points = ramp(np.linspace(0, 1, 31))
+        interpolated_points = ramp(np.linspace(0, 1, 101))
 
         cur_joint_angle = robot.joint_values
         joint_angles = []

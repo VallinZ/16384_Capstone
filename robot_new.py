@@ -567,8 +567,6 @@ def stab():
         robot.servo_joints(joint_angles[i])
         time.sleep(0.01)
 
-det = LightsaberDetector()
-
 point1 = [657.48, -244.29, 343.43]
 point2 = [673.1, 167.09, 319.07]
 point3 = [633.95, -172.41, 36.93]

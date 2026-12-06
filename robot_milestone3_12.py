@@ -5,6 +5,10 @@ import numpy as np
 from scipy.interpolate import CubicHermiteSpline
 from scipy.spatial.transform import Rotation, Slerp
 import matplotlib.pyplot as plt
+from scipy.optimize import least_squares
+
+POS_SCALE = 100.0   # mm that count as much as 1 rad of orientation error
+REG = 1e-3          # tiny pull toward the starting joints (keeps 7-DOF solutions smooth)
 
 np.set_printoptions(precision=2, suppress=True)
 
@@ -288,6 +292,51 @@ def generate_two_points(c, u):
     p2 = c*1000 - 150*u
     return p1, p2
 
+def inverse_kinematics_ls(initial_thetas, goal_position_or_pose, n_restarts=0, tol_mm=0.5, tol_rad=1e-3):
+    dof = 7
+    q0 = np.asarray(initial_thetas, dtype=float)
+    goal = np.asarray(goal_position_or_pose, dtype=float)
+    if q0.shape != (dof,):
+        raise ValueError(f"Invalid initial_thetas: Expected shape ({dof},), got {q0.shape}.")
+    if goal.shape[0] not in (3, 6):
+        raise ValueError(f"Invalid goal shape: Expected length 3 or 6, got {goal.shape}.")
+
+    goal_pos = goal[:3]
+    R_goal = Rotation.from_rotvec(goal[3:]).as_matrix() if goal.shape[0] == 6 else None
+    eps = 1e-6
+    lo, hi = lower_limits + eps, upper_limits - eps
+    q0 = np.clip(q0, lo, hi)
+
+    def residual(q):
+        T = ee(q)
+        r = [(T[:3, 3] - goal_pos) / POS_SCALE]
+        if R_goal is not None:
+            r.append(Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
+        r.append(REG * (q - q0))
+        return np.concatenate(r)
+
+    def solve(start):
+        return least_squares(residual, start, bounds=(lo, hi), method="trf",
+                             xtol=1e-12, ftol=1e-12, gtol=1e-12, max_nfev=200)
+
+    def errors(q):
+        T = ee(q)
+        pe = np.linalg.norm(T[:3, 3] - goal_pos)
+        oe = 0.0 if R_goal is None else np.linalg.norm(
+            Rotation.from_matrix(R_goal @ T[:3, :3].T).as_rotvec())
+        return pe, oe
+
+    best = solve(q0).x
+    best_pe, best_oe = errors(best)
+    rng = np.random.default_rng(0)
+    for _ in range(n_restarts):
+        if best_pe < tol_mm and best_oe < tol_rad:
+            break
+        cand = solve(np.clip(q0 + rng.normal(0, 0.5, dof), lo, hi)).x
+        pe, oe = errors(cand)
+        if pe / POS_SCALE + oe < best_pe / POS_SCALE + best_oe:
+            best, best_pe, best_oe = cand, pe, oe
+    return best
 det = LightsaberDetector()
 
 # Uncomment the line below for real robot
@@ -342,7 +391,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         #orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
         #Interpolation
         ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
-        interpolated_points = ramp(np.linspace(0, 1, 101))
+        interpolated_points = ramp(np.linspace(0, 1, 31))
 
         cur_joint_angle = robot.joint_values
         joint_angles = []
@@ -355,7 +404,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
             ee_position.append(base_to_ee_T[:3, 3])
             ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
-            joint_angle = inverse_kinematics(cur_joint_angle, ee_pose)
+            joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
             joint_angles.append(joint_angle)
             cur_joint_angle = joint_angle
             print(i)

@@ -287,12 +287,12 @@ def ordered_ends(robot, ends):
     else:
         return [ends[1], ends[0]]
 
-def tip_T(robot):
+def tip_T(robot, color="red", axis_offset_mm=0.0):
     ee_T = ee(robot.joint_values)
     y_ee = ee_T[:3, 1]
     T_list = []
     for _ in range(20):
-        ends = det.query("red") # Change to whatever color lightstick
+        ends = det.query(color)
         if ends is None or np.shape(ends) != (2, 3):
             continue
         ends = np.asarray(ends) * 1000
@@ -313,7 +313,8 @@ def tip_T(robot):
     avg_T = np.eye(4)
     avg_T[:3, :3] = Rotation.from_matrix(T_stack[:, :3, :3]).mean().as_matrix()
     avg_T[:3, 3] = T_stack[:, :3, 3].mean(axis=0)
-    return avg_T
+    print("Average tip transformation matrix:\n", avg_T)
+    return avg_T @ transZ(axis_offset_mm)
 
 # Convert to a gripper pose: T_base→ee = T_base→tip_desired · inverse(T_ee→tip).
 def tip_to_ee(desired_tip_T, ee_tip_T):
@@ -601,7 +602,7 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.end_free_drive()
     output_robot_curr_status(robot)
     ee_tip_T = tip_T(robot)
-    part = int(input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp\n- 5: Stab\n- 6: Parry\n- 7: Flourish"))
+    part = int(input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp\n- 5: Stab\n- 6: Parry\n- 7: Flourish\nParts: "))
     if part == 2:
         plane, c, n, u = draw_plane()
     if part == 3:

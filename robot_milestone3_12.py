@@ -542,7 +542,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             base_to_tip[:3, 3] = interpolated_points[i]
             base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
             ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
-            joint_angle = inverse_kinematics(cur_joint_angle, ee_pose)
+            joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
             joint_angles.append(joint_angle)
             cur_joint_angle = joint_angle
         print("IK solved\n")

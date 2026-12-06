@@ -812,7 +812,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             if np.linalg.norm(normal) < 1e-6:
                 normal = np.cross(saber_vector, np.array([1, 0, 0]))
                 normal /= np.linalg.norm(normal)
-            turn = Rotation.from_rotvec(np.pi/2 * saber_vector).as_matrix()
+            turn = Rotation.from_rotvec(np.pi/2 * normal).as_matrix()
             target = turn @ align.as_matrix() @ curr_rot.as_matrix()
             desired_tip_T = np.eye(4)
             desired_tip_T[:3,:3] = target

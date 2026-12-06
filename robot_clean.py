@@ -594,7 +594,7 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.end_free_drive()
     output_robot_curr_status(robot)
     ee_tip_T = tip_T(robot)
-    input("2: Press enter to sweep the lightsaber")
+    input("2: Press enter to get ready for sweep the lightsaber")
     ends=det.query(COLOR)
     print(ends)
     tip_index = 0

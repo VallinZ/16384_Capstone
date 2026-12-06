@@ -311,6 +311,7 @@ def tip_T(robot, color="red", axis_offset_mm=0.0):
     avg_T = np.eye(4)
     avg_T[:3, :3] = Rotation.from_matrix(T_stack[:, :3, :3]).mean().as_matrix()
     avg_T[:3, 3] = T_stack[:, :3, 3].mean(axis=0)
+    print("Average tip transformation matrix:\n", avg_T)
     return avg_T @ transZ(axis_offset_mm)
 
 # Convert to a gripper pose: T_base→ee = T_base→tip_desired · inverse(T_ee→tip).
@@ -798,6 +799,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
             ee_saber = tip_T(robot, COLOR, 5000)
+            print("EE saber transformation matrix:\n", ee_saber)
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 

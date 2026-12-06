@@ -429,6 +429,7 @@ def draw_plane_and_line(trial):
     duration = 5
     start_time = time.perf_counter()
     tip_points = []
+    input("Press enter to sweep")
     while (time.perf_counter() - start_time) < duration:
         ends=det.query(COLOR)
         if ends is None or np.shape(ends) != (2, 3):
@@ -446,13 +447,12 @@ def draw_plane_and_line(trial):
     print("The generated points are")
     print(p1)
     print(p2) 
-
     ee_tip_T = tip_T(robot)
     #orientation as the normal
     orientation = np.column_stack((u, np.cross(n, u), n))
     #Interpolation
     ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
-    interpolated_points = ramp(np.linspace(0, 1, 101))
+    interpolated_points = ramp(np.linspace(0, 1, 301))
     cur_joint_angle = robot.joint_values
     joint_angles = []
     ee_position = []
@@ -514,7 +514,7 @@ def stab():
     
     #Interpolation
     ramp = CubicHermiteSpline([0, 1], [init_tip_pos, end_tip_pos], [[0,0,0], [0,0,0]])
-    interpolated_points = ramp(np.linspace(0, 1, 101))
+    interpolated_points = ramp(np.linspace(0, 1, 201))
 
     cur_joint_angle = robot.joint_values
     joint_angles = []
@@ -581,7 +581,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             output_robot_curr_status(robot)
     input("Press enter for gripper to close")
     robot.grip(0)
-    input("Press enter to move robot close to lightstick (gripper right above handle)")
+    input("Press enter to free drive to a desired position")
     robot.free_drive()
     input('Enter to stop\n')
     robot.end_free_drive()

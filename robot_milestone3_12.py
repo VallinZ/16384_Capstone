@@ -358,6 +358,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             joint_angle = inverse_kinematics(cur_joint_angle, ee_pose)
             joint_angles.append(joint_angle)
             cur_joint_angle = joint_angle
+            print(i)
         print("IK solved\n")
         print("Going to the start pose\n")
         robot.set_joint_targets(joint_angles[0], wait = True)

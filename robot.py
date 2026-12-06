@@ -621,6 +621,8 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.register_visualizer(det)
 
     robot.free_drive()
+    grip = int(input("Enter 1 to open grip or 0 to close grip: "))
+    robot.grip(grip)
     while True:
         p = int(input("press 1 to print"))
         if p == 1:

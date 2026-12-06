@@ -797,7 +797,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
-            ee_saber = tip_T(robot, COLOR, -60)
+            ee_saber = tip_T(robot, COLOR, 500)
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 

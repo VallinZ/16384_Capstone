@@ -617,7 +617,7 @@ det = LightsaberDetector()
 with Robot(visualize=True, open_browser=None) as robot:
     robot.free_drive()
     while True:
-        p = input("press 1 to print")
+        p = int(input("press 1 to print"))
         if p == 1:
             fk = ee(robot.joint_values)
             print(fk)

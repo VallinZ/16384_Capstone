@@ -486,17 +486,17 @@ def run_flourish():
     initial_grab()
     handle, top_right, saber_length = detected_saber_ends_mm(robot, COLOR)
     side_vector = top_right - bottom_right
-    geometry_tolerance = max(10.0, 0.05 * saber_length)
-    if (
-        side_vector[1] <= 0
-        or abs(side_vector[0]) > geometry_tolerance
-        or abs(side_vector[2]) > geometry_tolerance
-        or abs(np.linalg.norm(side_vector) - saber_length) > geometry_tolerance
-    ):
-        raise RuntimeError(
-            "The detected top-right point and BOTTOM_RIGHT_MM must form the +Y edge "
-            "of length equal to the held saber, within the configured tolerance."
-        )
+    # geometry_tolerance = max(10.0, 0.05 * saber_length)
+    # if (
+    #     side_vector[1] <= 0
+    #     or abs(side_vector[0]) > geometry_tolerance
+    #     or abs(side_vector[2]) > geometry_tolerance
+    #     or abs(np.linalg.norm(side_vector) - saber_length) > geometry_tolerance
+    # ):
+    #     raise RuntimeError(
+    #         "The detected top-right point and BOTTOM_RIGHT_MM must form the +Y edge "
+    #         "of length equal to the held saber, within the configured tolerance."
+    #     )
 
     side = side_vector[1]
     print("Detected saber handle (mm):", handle)

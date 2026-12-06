@@ -576,6 +576,7 @@ with Robot(visualize=True, open_browser=None) as robot:
             interpolated_points_segments.append(interpolated_points)
         ramp_final = CubicHermiteSpline([0, 1], [points[4], points[0]], [[0,0,0], [0,0,0]])
         interpolated_points_final = ramp_final(np.linspace(0,1,301))
+        interpolated_points_segments.append(interpolated_points_final)
 
         cur_joint_angle = robot.joint_values
         joint_angles = []

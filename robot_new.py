@@ -749,7 +749,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         tip_pos2 = tip_now[:3, 3]
         roll = np.deg2rad(90)
         R_end2 = R_start2 @ Rotation.from_rotvec([0, 0, roll]).as_matrix()
-        slerp_about_tip(robot, ee_tip_T, tip_pos2, R_start2, R_end2, "slerp_roll.png")
+        slerp_about_tip(ee_tip_T, tip_pos2, R_start2, R_end2, "slerp_roll.png")
     if part == "5":
         input("5: Press enter to free drive to desire position and stab")
         stab()

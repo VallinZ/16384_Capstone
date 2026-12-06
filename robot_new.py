@@ -614,135 +614,131 @@ with Robot(visualize=True, open_browser=None) as robot:
     robot.end_free_drive()
     output_robot_curr_status(robot)
     ee_tip_T = tip_T(robot)
-    input("2: Press enter to get ready for sweep the lightsaber")
-    ends=det.query(COLOR)
-    print(ends)
-    tip_index = 0
-    input("2-3: Press enter to sweep 1st plane")
-    plane, c, n, u = draw_plane()
-    line("1", c, u)
-    input("2-3: Press enter to sweep 2nd plane")
-    plane, c, n, u = draw_plane()
-    line("1", c, u)
-    input("4: Press enter to slerp")
-    #Generate points
-    p1 = c * 1000
+    part = int(input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp\n- 5: Stab\n- 6: Parry\n- 7: Flourish\nParts: "))
+    if part == 2:
+        plane, c, n, u = draw_plane()
+    if part == 3:
+        plane, c, n, u = draw_plane()
+        line("1", c, u)
+    if part == 4:
+        plane, c, n, u = draw_plane()
+        input("4: Press enter to slerp")
+        #Generate points
+        p1 = c * 1000
 
-    ee_tip_T = tip_T(robot)
-    cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
-    if np.dot(cur_z, n) < 0:
-        n = -n
-    
-    v = np.cross(n, u)
-    polar_start = np.arccos(np.clip(np.dot(cur_z, n), -1.0, 1.0))
-    azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
-    polar_end = polar_start + np.deg2rad(50)
-    azimuth_end = azimuth_start + np.deg2rad(50)
-    # #start config
-    # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
-    # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
-    # y_start = np.cross(n, proj_start)
-    # x_start = np.cross(y_start, z_start)
-    #end config
-    proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
-    z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
-    y_end = np.cross(n, proj_end)
-    x_end = np.cross(y_end, z_end)
-    #orientation as the normal
-    orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
-    orientation_end = np.column_stack((x_end, y_end, z_end))
-    rots = Rotation.from_matrix([orientation_start, orientation_end])
-    #Interpolation
-    slerp = Slerp([0,1], rots)
-    ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
-    interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
-
-    
-    cur_joint_angle = robot.joint_values
-    joint_angles = []
-    ee_position = []
-    for i in range(len(interpolated_orientations)):
-        base_to_tip = np.eye(4)
-        base_to_tip[:3, :3] = interpolated_orientations[i]
-        base_to_tip[:3, 3] = p1
-        base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
-        ee_position.append(base_to_ee_T[:3, 3])
-        ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
-        joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
-        joint_angles.append(joint_angle)
+        ee_tip_T = tip_T(robot)
+        cur_z = curr_tip_T(robot, ee_tip_T)[:3, 2]
+        if np.dot(cur_z, n) < 0:
+            n = -n
         
-        cur_joint_angle = joint_angle
-    print("IK solved\n")
-    print("Going to the start pose\n")
-    robot.set_joint_targets(joint_angles[0], wait = True)
+        v = np.cross(n, u)
+        polar_start = np.arccos(np.clip(np.dot(cur_z, n), -1.0, 1.0))
+        azimuth_start = np.arctan2(np.dot(cur_z, v), np.dot(cur_z, u))
+        polar_end = polar_start + np.deg2rad(50)
+        azimuth_end = azimuth_start + np.deg2rad(50)
+        # #start config
+        # proj_start = np.cos(azimuth_start) * u + np.sin(azimuth_start) * v
+        # z_start = np.cos(polar_start) * n + np.sin(polar_start) * proj_start
+        # y_start = np.cross(n, proj_start)
+        # x_start = np.cross(y_start, z_start)
+        #end config
+        proj_end = np.cos(azimuth_end) * u + np.sin(azimuth_end) * v
+        z_end = np.cos(polar_end) * n + np.sin(polar_end) * proj_end
+        y_end = np.cross(n, proj_end)
+        x_end = np.cross(y_end, z_end)
+        #orientation as the normal
+        orientation_start = curr_tip_T(robot, ee_tip_T)[:3, :3]
+        orientation_end = np.column_stack((x_end, y_end, z_end))
+        rots = Rotation.from_matrix([orientation_start, orientation_end])
+        #Interpolation
+        slerp = Slerp([0,1], rots)
+        ramp = CubicHermiteSpline([0, 1], [0, 1], [0, 0])
+        interpolated_orientations = slerp(ramp(np.linspace(0, 1, 301))).as_matrix()
 
-    #plot
-    dt = 0.01
-    path = np.array(ee_position)
-    velo = np.gradient(path, dt, axis = 0)
-    command_time = np.arange(len(path)) * dt
-
-    fig, axes = plt.subplots(2, 1, sharex=True)
-    axes[0].plot(command_time, path)
-    axes[0].set_ylabel("Position(mm)")
-    axes[1].plot(command_time, velo)
-    axes[1].set_ylabel("Velocity(mm/s)")
-    axes[1].set_xlabel("Time(s)")
-    plt.show(block=False)
-    plt.pause(0.1)
-
-    #forward
-    for i in range(1, len(joint_angles)):
-        robot.servo_joints(joint_angles[i])
-        time.sleep(0.01)
-    plt.savefig("slerp.png", dpi=300, bbox_inches="tight")
-    
-    input("5: Press enter to free drive to position 1 and stab")
-    stab()
-    input("5: Press enter to free drive to position 2 and stab")
-    stab()
-    input("6.1: Press enter to free drive to a position for the 1st parry")
-    parry()
-    input("6.2: Press enter to free drive to a position for the 2nd parry")
-    parry()
-    input("7: Press enter to run flourish")
-    ee_tip_T = tip_T(robot)
-    #orientation = np.column_stack((u, np.cross(n, u), n))
-    orientation = ee(robot.joint_values)[:3, :3]
-    #Interpolation
-    interpolated_points_segments = []
-    points = [point1, point2, point3, point4, point5]
-    for i in range(len(points) - 1):
-        ramp = CubicHermiteSpline([0, 1], [points[i], points[i+1]], [[0,0,0], [0,0,0]])
-        interpolated_points = ramp(np.linspace(0,1,301))
-        interpolated_points_segments.append(interpolated_points)
-    ramp_final = CubicHermiteSpline([0, 1], [points[4], points[0]], [[0,0,0], [0,0,0]])
-    interpolated_points_final = ramp_final(np.linspace(0,1,301))
-    interpolated_points_segments.append(interpolated_points_final)
-
-    cur_joint_angle = robot.joint_values
-    joint_angles = []
-    ee_position = []
-    print("IK start")
-    for j in range(len(interpolated_points_segments)):
-        for i in range(len(interpolated_points)):
-            base_to_ee_T = np.eye(4)
-            base_to_ee_T[:3, :3] = orientation
-            base_to_ee_T[:3, 3] = interpolated_points_segments[j][i]
+        
+        cur_joint_angle = robot.joint_values
+        joint_angles = []
+        ee_position = []
+        for i in range(len(interpolated_orientations)):
+            base_to_tip = np.eye(4)
+            base_to_tip[:3, :3] = interpolated_orientations[i]
+            base_to_tip[:3, 3] = p1
+            base_to_ee_T = tip_to_ee(base_to_tip, ee_tip_T)
             ee_position.append(base_to_ee_T[:3, 3])
             ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
             joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
             joint_angles.append(joint_angle)
+            
             cur_joint_angle = joint_angle
-            print(i)
-    print("IK solved\n")
-    print("Going to the start pose\n")
-    robot.set_joint_targets(joint_angles[0], wait = True)
-    print("Start Pose reached")
+        print("IK solved\n")
+        print("Going to the start pose\n")
+        robot.set_joint_targets(joint_angles[0], wait = True)
 
-    print("Motion starts\n")
-    #forward
-    for i in range(1, len(joint_angles)):
-        robot.servo_joints(joint_angles[i])
-        time.sleep(0.01)
-    
+        #plot
+        dt = 0.01
+        path = np.array(ee_position)
+        velo = np.gradient(path, dt, axis = 0)
+        command_time = np.arange(len(path)) * dt
+
+        fig, axes = plt.subplots(2, 1, sharex=True)
+        axes[0].plot(command_time, path)
+        axes[0].set_ylabel("Position(mm)")
+        axes[1].plot(command_time, velo)
+        axes[1].set_ylabel("Velocity(mm/s)")
+        axes[1].set_xlabel("Time(s)")
+        plt.show(block=False)
+        plt.pause(0.1)
+
+        #forward
+        for i in range(1, len(joint_angles)):
+            robot.servo_joints(joint_angles[i])
+            time.sleep(0.01)
+        plt.savefig("slerp.png", dpi=300, bbox_inches="tight")
+    if part == 5:
+        input("5: Press enter to free drive to desire position and stab")
+        stab()
+    if part == 6:
+        input("6.: Press enter to free drive to a position for a parry")
+        parry()
+    if part == 7:
+        input("7: Press enter to run flourish")
+        ee_tip_T = tip_T(robot)
+        #orientation = np.column_stack((u, np.cross(n, u), n))
+        orientation = ee(robot.joint_values)[:3, :3]
+        #Interpolation
+        interpolated_points_segments = []
+        points = [point1, point2, point3, point4, point5]
+        for i in range(len(points) - 1):
+            ramp = CubicHermiteSpline([0, 1], [points[i], points[i+1]], [[0,0,0], [0,0,0]])
+            interpolated_points = ramp(np.linspace(0,1,301))
+            interpolated_points_segments.append(interpolated_points)
+        ramp_final = CubicHermiteSpline([0, 1], [points[4], points[0]], [[0,0,0], [0,0,0]])
+        interpolated_points_final = ramp_final(np.linspace(0,1,301))
+        interpolated_points_segments.append(interpolated_points_final)
+
+        cur_joint_angle = robot.joint_values
+        joint_angles = []
+        ee_position = []
+        print("IK start")
+        for j in range(len(interpolated_points_segments)):
+            for i in range(len(interpolated_points)):
+                base_to_ee_T = np.eye(4)
+                base_to_ee_T[:3, :3] = orientation
+                base_to_ee_T[:3, 3] = interpolated_points_segments[j][i]
+                ee_position.append(base_to_ee_T[:3, 3])
+                ee_pose = new_pose_v2(base_to_ee_T[:3, 3], base_to_ee_T[:3, :3])
+                joint_angle = inverse_kinematics_ls(cur_joint_angle, ee_pose)
+                joint_angles.append(joint_angle)
+                cur_joint_angle = joint_angle
+                print(i)
+        print("IK solved\n")
+        print("Going to the start pose\n")
+        robot.set_joint_targets(joint_angles[0], wait = True)
+        print("Start Pose reached")
+
+        print("Motion starts\n")
+        #forward
+        for i in range(1, len(joint_angles)):
+            robot.servo_joints(joint_angles[i])
+            time.sleep(0.01)
+        

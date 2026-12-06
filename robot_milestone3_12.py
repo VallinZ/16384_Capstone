@@ -389,8 +389,8 @@ with Robot(visualize=True, open_browser=None) as robot:
 
         ee_tip_T = tip_T(robot)
         #orientation as the normal
-        orientation = np.column_stack((u, np.cross(n, u), n))
-        #orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
+        #orientation = np.column_stack((u, np.cross(n, u), n))
+        orientation = curr_tip_T(robot, ee_tip_T)[:3, :3]
         #Interpolation
         ramp = CubicHermiteSpline([0, 1], [p1, p2], [[0,0,0], [0,0,0]])
         interpolated_points = ramp(np.linspace(0, 1, 101))

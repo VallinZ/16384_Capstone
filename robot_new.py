@@ -400,9 +400,7 @@ def parry():
     saber_T = curr_tip_T(robot, ee_saber)
     print("Current tip transformation matrix:\n", saber_T)
     curr_rot = Rotation.from_matrix(saber_T[:3, :3])
-
     # align,_ = Rotation.align_vectors(saber_vector, saber_T[:3, 2])
-
     down = np.array([0, -1, 0])
     normal = np.cross(saber_vector, down)
     normal /= np.linalg.norm(normal)
@@ -734,7 +732,7 @@ with Robot(visualize=True, open_browser=None) as robot:
         axes[1].set_xlabel("Time(s)")
         plt.show(block=False)
         plt.pause(0.1)
-
+        input("Press enter to start slerp")
         #forward
         for i in range(1, len(joint_angles)):
             robot.servo_joints(joint_angles[i])

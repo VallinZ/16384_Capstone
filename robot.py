@@ -620,6 +620,13 @@ with Robot(visualize=True, open_browser=None) as robot:
     output_robot_curr_status(robot)
     robot.register_visualizer(det)
 
+    robot.free_drive()
+    while True:
+        p = int(input("press 1 to print"))
+        if p == 1:
+            fk = ee(robot.joint_values)
+            print(fk)
+
     ms = int(input("Enter the Milestone: "))
 
     if ms == 2:

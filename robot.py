@@ -793,15 +793,11 @@ with Robot(visualize=True, open_browser=None) as robot:
             if TAsaber is None or np.shape(TAsaber) != (2, 3):
                 print("No TA saber detected")
             print("TA saber detected at: ", TAsaber)
-            our_saber = det.query(COLOR)
-            if our_saber is None or np.shape(our_saber) != (2, 3):
-                print("No our saber detected")
-            print("Our saber detected at: ", our_saber)
             ta_tip = TAsaber[0]*1000 #np.array([0.63, 0.1, 0.46]) #TAsaber[0]*1000
             ta_handle = TAsaber[1]*1000 #np.array([0.76, -0.01, 0.26]) #TAsaber[1]*1000
             saber_vector = ta_tip - ta_handle
             saber_vector /= np.linalg.norm(saber_vector)
-            ee_saber = tip_T(robot, COLOR)
+            ee_saber = tip_T(robot, COLOR, 120)
             saber_T = curr_tip_T(robot, ee_saber)
             curr_rot = Rotation.from_matrix(saber_T[:3, :3])
 

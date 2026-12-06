@@ -618,6 +618,7 @@ with Robot(visualize=True, open_browser=None) as robot:
     part = int(input("Enter which part you want to do:\n - 2: Draw a plane\n- 3: Line on the plane\n- 4: Slerp\n- 5: Stab\n- 6: Parry\n- 7: Flourish\nParts: "))
     if part == 2:
         plane, c, n, u = draw_plane()
+        input("Press enter to exit")
     if part == 3:
         plane, c, n, u = draw_plane()
         line("1", c, u)

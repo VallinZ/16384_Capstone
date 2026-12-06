@@ -18,7 +18,7 @@ upper_limits = np.array([2*np.pi,  2.0245,  2*np.pi,  3.9269,  2*np.pi,  3.1415,
 COLOR = "red"
 EE_TIP_T = np.eye(4)
 
-BOTTOM_RIGHT_MM = None
+BOTTOM_RIGHT_MM = np.array([0.67, 0.1, 0.44])
 JOINT7_SWEEP_DURATION = 10.0
 JOINT7_SWEEP_CYCLES = 1
 JOINT7_SWEEP_RATE = 15

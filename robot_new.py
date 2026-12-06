@@ -448,7 +448,7 @@ def draw_plane():
     tip_index = 0
     start_time = time.perf_counter()
     while (time.perf_counter() - start_time) < duration:
-        ends=det.query(COLOR)
+        ends=det.query("green")
         if ends is None or np.shape(ends) != (2, 3):
             continue 
         tip_points.append(ends[tip_index])
